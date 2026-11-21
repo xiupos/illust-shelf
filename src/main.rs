@@ -1,7 +1,7 @@
 //! The window: the pages and the moves between them, settings, zoom, loading, and adding images.
 //!
-//! The pages are fixed: the top page (all images, and the search), one tag's gallery, and one
-//! image's details. Each exists once and is shown with new content.
+//! The pages are fixed: the top page (all images, and the search), the tags of one namespace, one
+//! tag's gallery, and one image's details. Each exists once and is shown with new content.
 
 mod browse;
 mod detail;
@@ -9,7 +9,9 @@ mod library;
 mod ui;
 
 use adw::prelude::*;
-use browse::{Gallery, GalleryMsg, GalleryOutput, Open, Search, SearchMsg, SearchOutput};
+use browse::{
+    Gallery, GalleryMsg, GalleryOutput, Namespace, NamespaceMsg, Open, Search, SearchMsg, SearchOutput,
+};
 use detail::Detail;
 use gtk::{gdk, gio, glib};
 use library::Library;
@@ -34,6 +36,7 @@ struct App {
     /// All images, never searched, so that it keeps its scroll position
     gallery: Controller<Gallery>,
     search: Controller<Search>,
+    namespace: Controller<Namespace>,
     tag_gallery: Controller<Gallery>,
     detail: Controller<Detail>,
 }
@@ -45,6 +48,7 @@ struct Widgets {
     tabs: adw::ViewStack,
     /// The search, on its tab
     entry: gtk::SearchEntry,
+    namespace: adw::NavigationPage,
     tag: adw::NavigationPage,
     tag_search: ui::SearchView,
     loading: adw::NavigationPage,
@@ -63,12 +67,17 @@ enum Msg {
     Zoom(u32),
     /// A size up or down, or back to the default
     ZoomStep(Option<isize>),
+    ShowNamespace(String),
     ShowTag(String),
     ShowItem(Open),
     /// Goes to the search
     Find,
-    /// Searches for the text
-    Search(String),
+    /// Asks for a new name for the tag
+    RenameTag(String),
+    /// Asks whether to remove the tag
+    RemoveTag(String),
+    /// Renames the tag in every image that has it, or takes it off them if there is no new name
+    Retag(String, Option<String>),
     TagsChanged,
     Toast(String),
     /// From a gallery or the detail page
@@ -241,6 +250,13 @@ fn top_page(
     (adw::NavigationPage::new(&bin, "Illust Shelf"), tabs, entry)
 }
 
+/// All the tags of a namespace
+fn namespace_page(namespace: &Controller<Namespace>) -> adw::NavigationPage {
+    let view = adw::ToolbarView::builder().content(namespace.widget()).build();
+    view.add_top_bar(&adw::HeaderBar::new());
+    adw::NavigationPage::new(&ui::bin(&view), "")
+}
+
 /// One tag's images, with a search bar
 fn tag_page(gallery: &Controller<Gallery>) -> (adw::NavigationPage, ui::SearchView) {
     let g = gallery.sender().clone();
@@ -271,6 +287,17 @@ fn add_actions(
         s.input(Msg::Zoom(zoom.and_then(|z| z.get()).unwrap_or(DEFAULT_ZOOM)))
     });
     window.add_action(&zoom);
+    // The tag tiles' menus, with the tag as the target
+    for (name, msg) in [("rename-tag", Msg::RenameTag as fn(String) -> Msg), ("remove-tag", Msg::RemoveTag)] {
+        let action = gio::SimpleAction::new(name, Some(glib::VariantTy::STRING));
+        let s = sender.clone();
+        action.connect_activate(move |_, tag| {
+            if let Some(tag) = tag.and_then(|t| t.get::<String>()) {
+                s.input(msg(tag));
+            }
+        });
+        window.add_action(&action);
+    }
     // A toggle button with this action shows the window's state
     let fullscreen = gio::SimpleAction::new_stateful("fullscreen", None, &false.to_variant());
     let w = window.downgrade();
@@ -433,12 +460,13 @@ impl Component for App {
         });
         let search = Search::builder().launch(lib.clone()).forward(input, move |output| match output {
             SearchOutput::ShowTag(tag) => Msg::ShowTag(tag),
-            SearchOutput::Search(query) => Msg::Search(query),
-            SearchOutput::Toast(text) => Msg::Toast(text),
+            SearchOutput::ShowNamespace(space) => Msg::ShowNamespace(space),
             SearchOutput::Gallery(output) => gallery_msg(output),
         });
+        let namespace = Namespace::builder().launch(lib.clone()).forward(input, Msg::ShowTag);
 
         let (top, tabs, entry) = top_page(gallery.widget(), &search);
+        let namespace_page = namespace_page(&namespace);
         let (tag, tag_search) = tag_page(&tag_gallery);
         let nav = adw::NavigationView::new();
         let toasts = adw::ToastOverlay::new();
@@ -447,9 +475,21 @@ impl Component for App {
         let zoom = add_actions(&window, config.zoom, &sender);
         add_keys(&window, &nav, &top, &detail, &sender);
 
-        let model = App { config, lib, generation: 0, gallery, search, tag_gallery, detail };
+        let model = App { config, lib, generation: 0, gallery, search, namespace, tag_gallery, detail };
         let (loading, empty) = (loading_page(), empty_page());
-        let widgets = Widgets { nav, toasts, top, tabs, entry, tag, tag_search, loading, empty, zoom };
+        let widgets = Widgets {
+            nav,
+            toasts,
+            top,
+            tabs,
+            entry,
+            namespace: namespace_page,
+            tag,
+            tag_search,
+            loading,
+            empty,
+            zoom,
+        };
         sender.input(Msg::Reload);
         ComponentParts { model, widgets }
     }
@@ -559,12 +599,18 @@ impl Component for App {
                     None => DEFAULT_ZOOM,
                 }));
             }
+            Msg::ShowNamespace(space) => {
+                self.namespace.emit(NamespaceMsg::Show(space.clone()));
+                w.namespace.set_title(&browse::heading(&space));
+                w.nav.push(&w.namespace);
+            }
             Msg::ShowTag(tag) => {
                 self.tag_gallery.emit(GalleryMsg::Show(Some(tag.clone())));
                 w.tag_search.bar.set_search_mode(false);
                 w.tag.set_title(&tag);
                 // From the detail page, the tag's page takes its place
-                if w.nav.visible_page().as_ref() == Some(&w.top) {
+                let visible = w.nav.visible_page();
+                if visible.as_ref() == Some(&w.top) || visible.as_ref() == Some(&w.namespace) {
                     w.nav.push(&w.tag);
                 } else {
                     w.nav.replace(&[w.top.clone(), w.tag.clone()]);
@@ -578,14 +624,32 @@ impl Component for App {
                 w.tabs.set_visible_child_name("search");
                 w.entry.grab_focus();
             }
-            Msg::Search(query) => {
-                w.tabs.set_visible_child_name("search");
-                w.entry.set_text(&query);
-                // So that typing goes on from the text
-                w.entry.grab_focus();
-                w.entry.set_position(-1);
+            Msg::RenameTag(tag) => {
+                let t = tag.clone();
+                ui::ask_rename(window, &tag, move |new| sender.input(Msg::Retag(t.clone(), Some(new))));
             }
-            Msg::TagsChanged => self.search.emit(SearchMsg::Refresh),
+            Msg::RemoveTag(tag) => {
+                let count = self.lib.borrow().tags().iter().find(|t| t.name == tag).map_or(0, |t| t.count);
+                let t = tag.clone();
+                ui::ask_remove(window, &tag, count, move || sender.input(Msg::Retag(t.clone(), None)));
+            }
+            Msg::Retag(old, new) => {
+                let mut lib = self.lib.borrow_mut();
+                let ((changed, failed), done) = match &new {
+                    Some(new) => (lib.rename_tag(&old, new, &ui::now()), "Renamed in"),
+                    None => (lib.remove_tag(&old, &ui::now()), "Removed from"),
+                };
+                drop(lib);
+                w.toast(&match failed {
+                    0 => format!("{done} {}", ui::images(changed)),
+                    n => format!("{done} {}; {} could not be changed", ui::images(changed), ui::images(n)),
+                });
+                sender.input(Msg::TagsChanged);
+            }
+            Msg::TagsChanged => {
+                self.search.emit(SearchMsg::Refresh);
+                self.namespace.emit(NamespaceMsg::Refresh);
+            }
             Msg::Toast(text) => w.toast(&text),
             // The galleries leave the image out, keeping their scroll positions; the detail page
             // goes back to the one it was opened from
@@ -601,7 +665,7 @@ impl Component for App {
                     gallery.emit(GalleryMsg::Removed(path.clone()));
                 }
                 self.search.emit(SearchMsg::Removed(path));
-                self.search.emit(SearchMsg::Refresh);
+                sender.input(Msg::TagsChanged);
                 if w.nav.visible_page().as_ref() == Some(self.detail.widget()) {
                     w.nav.pop();
                 }

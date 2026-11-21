@@ -201,6 +201,56 @@ fn trash(lib: &mut Library, path: &Path) -> Result<(), String> {
     result.map_err(|e| format!("Could not move to the trash: {}", e.message()))
 }
 
+// MARK: - Tags
+
+/// Asks for a new name for the tag, then calls `done` with it. The name can be chosen only when
+/// it is new
+pub fn ask_rename(parent: &impl IsA<gtk::Widget>, tag: &str, done: impl Fn(String) + 'static) {
+    let field = gtk::Entry::builder().text(tag).activates_default(true).build();
+    // Focused when shown: opened from a menu, which gives the focus back as it closes
+    field.connect_map(|f| {
+        f.grab_focus();
+    });
+    let dialog = adw::AlertDialog::builder()
+        .heading("Rename Tag")
+        .body("Every image with it is changed. A name in use already merges the two.")
+        .extra_child(&field)
+        .build();
+    dialog.add_responses(&[("cancel", "_Cancel"), ("rename", "_Rename")]);
+    dialog.set_response_appearance("rename", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("rename"));
+    dialog.set_close_response("cancel");
+    dialog.set_response_enabled("rename", false);
+    let (d, old) = (dialog.downgrade(), tag.to_owned());
+    field.connect_changed(move |f| {
+        let new = f.text();
+        let new = new.trim();
+        d.upgrade().iter().for_each(|d| d.set_response_enabled("rename", !new.is_empty() && new != old));
+    });
+    let f = field.clone();
+    dialog.connect_response(Some("rename"), move |_, _| done(f.text().into()));
+    dialog.present(Some(parent));
+}
+
+/// Asks whether to take the tag off the `count` images that have it, then calls `done`
+pub fn ask_remove(parent: &impl IsA<gtk::Widget>, tag: &str, count: usize, done: impl Fn() + 'static) {
+    let dialog = adw::AlertDialog::new(
+        Some(&format!("Remove “{tag}”?")),
+        Some(&format!("It is taken off {}, which stay.", images(count))),
+    );
+    dialog.add_responses(&[("cancel", "_Cancel"), ("remove", "_Remove")]);
+    dialog.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(Some("remove"), move |_, _| done());
+    dialog.present(Some(parent));
+}
+
+/// "1 image", "2 images"
+pub fn images(n: usize) -> String {
+    format!("{n} image{}", if n == 1 { "" } else { "s" })
+}
+
 // MARK: - Thumbnails
 
 /// A square thumbnail that fills its tile

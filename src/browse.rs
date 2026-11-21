@@ -204,23 +204,14 @@ pub enum SearchMsg {
     Removed(PathBuf),
     /// A tile of a section, or of the tags found
     Activated(Option<usize>, u32),
-    /// Asks for a new name for the tag
-    Rename(String),
-    /// Renames the tag in every image that has it
-    Renamed(String, String),
-    /// Asks whether to remove the tag
-    Remove(String),
-    /// Takes the tag off every image that has it
-    Untag(String),
 }
 
 #[derive(Debug)]
 pub enum SearchOutput {
     /// Opens the tag's gallery
     ShowTag(String),
-    /// Searches for the text
-    Search(String),
-    Toast(String),
+    /// Opens all the tags of the namespace
+    ShowNamespace(String),
     Gallery(GalleryOutput),
 }
 
@@ -288,7 +279,7 @@ impl RelmGridItem for Tile {
         tile.add_overlay(&text);
         let name = widgets.name.clone();
         ui::context_menu(&tile, move || {
-            let items = [("Rename Tag…", "search.rename"), ("Remove Tag…", "search.remove")];
+            let items = [("Rename Tag…", "win.rename-tag"), ("Remove Tag…", "win.remove-tag")];
             ui::menu_of(&items, &name.borrow().to_variant())
         });
         (tile, widgets)
@@ -321,16 +312,20 @@ fn shelf(section: Option<usize>, sender: &ComponentSender<Search>) -> (Grid, gtk
     (grid, row)
 }
 
-/// A namespace ("" for the tags without one): a heading that searches for its tags, and its row
-fn section(space: &str, row: &gtk::ScrolledWindow, sender: &ComponentSender<Search>) -> gtk::Box {
-    // "Creator" for `creator`
+/// A section's heading: the namespace with its first letter in upper case, "Creator" for `creator`
+pub fn heading(space: &str) -> String {
     let mut chars = space.chars();
-    let title: String = match chars.next() {
+    match chars.next() {
         Some(first) => first.to_uppercase().chain(chars).collect(),
         None => "Other Tags".into(),
-    };
+    }
+}
+
+/// A namespace ("" for the tags without one): a heading that opens all its tags, and its row
+fn section(space: &str, row: &gtk::ScrolledWindow, sender: &ComponentSender<Search>) -> gtk::Box {
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    content.append(&gtk::Label::builder().label(title).css_classes(["title-4"]).build());
+    content.append(&gtk::Label::builder().label(heading(space)).css_classes(["title-4"]).build());
+    content.append(&gtk::Image::from_icon_name("go-next-symbolic"));
     let heading = gtk::Button::builder()
         .child(&content)
         .halign(gtk::Align::Start)
@@ -338,14 +333,8 @@ fn section(space: &str, row: &gtk::ScrolledWindow, sender: &ComponentSender<Sear
         .margin_top(12)
         .css_classes(["flat"])
         .build();
-    // Tags without a namespace have no prefix to search for
-    if space.is_empty() {
-        heading.set_can_target(false);
-    } else {
-        content.append(&gtk::Image::from_icon_name("go-next-symbolic"));
-        let (s, prefix) = (sender.clone(), format!("{space}:"));
-        heading.connect_clicked(move |_| s.output(SearchOutput::Search(prefix.clone())).unwrap());
-    }
+    let (s, space) = (sender.clone(), space.to_owned());
+    heading.connect_clicked(move |_| s.output(SearchOutput::ShowNamespace(space.clone())).unwrap());
     let section = gtk::Box::new(gtk::Orientation::Vertical, 0);
     section.append(&heading);
     section.append(row);
@@ -381,21 +370,6 @@ impl Component for Search {
         gallery.widget().set_vexpand(true);
         results.append(gallery.widget());
         stack.add_named(&results, Some("results"));
-        // The tiles' menus
-        let actions = gio::SimpleActionGroup::new();
-        for (name, msg) in
-            [("rename", SearchMsg::Rename as fn(String) -> SearchMsg), ("remove", SearchMsg::Remove)]
-        {
-            let action = gio::SimpleAction::new(name, Some(glib::VariantTy::STRING));
-            let s = sender.clone();
-            action.connect_activate(move |_, tag| {
-                if let Some(tag) = tag.and_then(|t| t.get::<String>()) {
-                    s.input(msg(tag));
-                }
-            });
-            actions.add_action(&action);
-        }
-        stack.insert_action_group("search", Some(&actions));
         let model = Search {
             lib,
             tags: Vec::new(),
@@ -415,7 +389,7 @@ impl Component for Search {
         w: &mut SearchWidgets,
         msg: SearchMsg,
         sender: ComponentSender<Self>,
-        root: &gtk::Stack,
+        _: &gtk::Stack,
     ) {
         match msg {
             SearchMsg::Refresh => {
@@ -448,84 +422,11 @@ impl Component for Search {
                     sender.output(SearchOutput::ShowTag(tag.name.clone())).unwrap();
                 }
             }
-            SearchMsg::Rename(tag) => ask_rename(root, tag, &sender),
-            SearchMsg::Renamed(old, new) => {
-                let result = self.lib.borrow_mut().rename_tag(&old, &new, &ui::now());
-                self.retagged("Renamed in", result, &sender);
-            }
-            SearchMsg::Remove(tag) => {
-                let count = self.tags.iter().find(|t| t.name == tag).map_or(0, |t| t.count);
-                ask_remove(root, tag, count, &sender);
-            }
-            SearchMsg::Untag(tag) => {
-                let result = self.lib.borrow_mut().remove_tag(&tag, &ui::now());
-                self.retagged("Removed from", result, &sender);
-            }
         }
     }
 }
 
-/// Asks for a new name for the tag, then renames it. The name can be chosen only when it is new
-fn ask_rename(parent: &gtk::Stack, tag: String, sender: &ComponentSender<Search>) {
-    let field = gtk::Entry::builder().text(&tag).activates_default(true).build();
-    // Focused when shown: opened from a menu, which gives the focus back as it closes
-    field.connect_map(|f| {
-        f.grab_focus();
-    });
-    let dialog = adw::AlertDialog::builder()
-        .heading("Rename Tag")
-        .body("Every image with it is changed. A name in use already merges the two.")
-        .extra_child(&field)
-        .build();
-    dialog.add_responses(&[("cancel", "_Cancel"), ("rename", "_Rename")]);
-    dialog.set_response_appearance("rename", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("rename"));
-    dialog.set_close_response("cancel");
-    dialog.set_response_enabled("rename", false);
-    let (d, old) = (dialog.downgrade(), tag.clone());
-    field.connect_changed(move |f| {
-        let new = f.text();
-        let new = new.trim();
-        d.upgrade().iter().for_each(|d| d.set_response_enabled("rename", !new.is_empty() && new != old));
-    });
-    let (f, s) = (field.clone(), sender.clone());
-    dialog.connect_response(Some("rename"), move |_, _| {
-        s.input(SearchMsg::Renamed(tag.clone(), f.text().into()))
-    });
-    dialog.present(Some(parent));
-}
-
-/// Asks whether to take the tag off the `count` images that have it, then does
-fn ask_remove(parent: &gtk::Stack, tag: String, count: usize, sender: &ComponentSender<Search>) {
-    let dialog = adw::AlertDialog::new(
-        Some(&format!("Remove “{tag}”?")),
-        Some(&format!("It is taken off {}, which stay.", images(count))),
-    );
-    dialog.add_responses(&[("cancel", "_Cancel"), ("remove", "_Remove")]);
-    dialog.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
-    dialog.set_default_response(Some("cancel"));
-    dialog.set_close_response("cancel");
-    let s = sender.clone();
-    dialog.connect_response(Some("remove"), move |_, _| s.input(SearchMsg::Untag(tag.clone())));
-    dialog.present(Some(parent));
-}
-
-/// "1 image", "2 images"
-fn images(n: usize) -> String {
-    format!("{n} image{}", if n == 1 { "" } else { "s" })
-}
-
 impl Search {
-    /// Tells how renaming or removing a tag went, and shows the tags again
-    fn retagged(&self, done: &str, (changed, failed): (usize, usize), sender: &ComponentSender<Search>) {
-        let text = match failed {
-            0 => format!("{done} {}", images(changed)),
-            n => format!("{done} {}; {} could not be changed", images(changed), images(n)),
-        };
-        sender.output(SearchOutput::Toast(text)).unwrap();
-        sender.input(SearchMsg::Refresh);
-    }
-
     /// Shows the tags that match the search, and the page for it
     fn show_found(&mut self, w: &mut SearchWidgets) {
         self.found = library::search_tags(&self.tags, &self.query);
@@ -538,5 +439,87 @@ impl Search {
             (true, true) => "none",
         };
         w.stack.set_visible_child_name(page);
+    }
+}
+
+// MARK: - Namespace
+
+/// All the tags of a namespace ("" for those without one), in a grid: what a section's heading
+/// opens
+pub struct Namespace {
+    lib: Lib,
+    namespace: String,
+    tags: Vec<Tag>,
+}
+
+pub struct NamespaceWidgets {
+    /// The grid, or "No Tags"
+    stack: gtk::Stack,
+    grid: Grid,
+}
+
+#[derive(Debug)]
+pub enum NamespaceMsg {
+    Show(String),
+    /// Reads the tags again
+    Refresh,
+    Activated(u32),
+}
+
+impl Component for Namespace {
+    type Init = Lib;
+    type Input = NamespaceMsg;
+    /// Opens the tag's gallery
+    type Output = String;
+    type CommandOutput = ();
+    type Root = gtk::Stack;
+    type Widgets = NamespaceWidgets;
+
+    fn init_root() -> gtk::Stack {
+        gtk::Stack::new()
+    }
+
+    fn init(lib: Lib, stack: gtk::Stack, sender: ComponentSender<Self>) -> ComponentParts<Self> {
+        let grid = Grid::new();
+        ui::tile_grid(&grid.view);
+        grid.view.connect_activate(move |_, position| sender.input(NamespaceMsg::Activated(position)));
+        stack.add_named(&ui::scrolled(&grid.view), Some("tags"));
+        let none = adw::StatusPage::builder().icon_name("user-bookmarks-symbolic").title("No Tags").build();
+        stack.add_named(&none, Some("none"));
+        let model = Namespace { lib, namespace: String::new(), tags: Vec::new() };
+        ComponentParts { model, widgets: NamespaceWidgets { stack, grid } }
+    }
+
+    fn update_with_view(
+        &mut self,
+        w: &mut NamespaceWidgets,
+        msg: NamespaceMsg,
+        sender: ComponentSender<Self>,
+        _: &gtk::Stack,
+    ) {
+        match msg {
+            NamespaceMsg::Show(namespace) => {
+                self.namespace = namespace;
+                self.refresh(w);
+            }
+            NamespaceMsg::Refresh => self.refresh(w),
+            NamespaceMsg::Activated(position) => {
+                if let Some(tag) = self.tags.get(position as usize) {
+                    let _ = sender.output(tag.name.clone());
+                }
+            }
+        }
+    }
+}
+
+impl Namespace {
+    /// The namespace's tags as the search's section has them
+    fn refresh(&mut self, w: &mut NamespaceWidgets) {
+        let sections = library::sections(&self.lib.borrow().tags());
+        let section = sections.into_iter().find(|(space, _)| *space == self.namespace);
+        self.tags = section.map(|(_, tags)| tags).unwrap_or_default();
+        w.grid.clear();
+        w.grid.extend_from_iter(self.tags.iter().map(|tag| Tile::new(&self.lib, tag, true)));
+        w.stack.set_visible_child_name(if self.tags.is_empty() { "none" } else { "tags" });
     }
 }
