@@ -178,26 +178,29 @@ pub fn show_results(stack: &gtk::Stack, any: bool) {
 
 // MARK: - Trash
 
-/// Asks whether to move the image and its sidecar to the trash, then does, and calls `done` with
-/// the image and the result
+/// Asks whether to move the images and their sidecars to the trash: one image, or a set's. Then
+/// does, and calls `done` with the images and the result, which is the first error, if any
 pub fn ask_trash(
     parent: &impl IsA<gtk::Widget>,
     lib: &Lib,
-    path: PathBuf,
-    done: impl Fn(PathBuf, Result<(), String>) + 'static,
+    paths: Vec<PathBuf>,
+    done: impl Fn(Vec<PathBuf>, Result<(), String>) + 'static,
 ) {
-    let dialog = adw::AlertDialog::new(
-        Some("Move to Trash?"),
-        Some(&format!("“{}” and its sidecar will be moved to the trash.", file_name(&path))),
-    );
+    let body = match &paths[..] {
+        [path] => format!("“{}” and its sidecar will be moved to the trash.", file_name(path)),
+        _ => format!("These {} and their sidecars will be moved to the trash.", images(paths.len())),
+    };
+    let dialog = adw::AlertDialog::new(Some("Move to Trash?"), Some(&body));
     dialog.add_responses(&[("cancel", "_Cancel"), ("trash", "_Move to Trash")]);
     dialog.set_response_appearance("trash", adw::ResponseAppearance::Destructive);
     dialog.set_default_response(Some("cancel"));
     dialog.set_close_response("cancel");
     let lib = lib.clone();
     dialog.connect_response(Some("trash"), move |_, _| {
-        let result = trash(&mut lib.borrow_mut(), &path);
-        done(path.clone(), result);
+        let mut lib = lib.borrow_mut();
+        let errors: Vec<String> = paths.iter().filter_map(|path| trash(&mut lib, path).err()).collect();
+        drop(lib);
+        done(paths.clone(), errors.into_iter().next().map_or(Ok(()), Err));
     });
     dialog.present(Some(parent));
 }

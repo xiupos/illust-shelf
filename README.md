@@ -10,7 +10,8 @@ Choose a folder (Ctrl+O). Its subfolders and symlinks are included; png, jpg, we
 - **Tags** with a namespace, like `creator:Name` or `set:Work`, are grouped by namespace in the Search tab, before anything is typed. A namespace's heading shows all its tags.
 - **Rename or remove a tag** by right-clicking it in the Search tab, or from the menu of its page. Every image with it changes.
 - **Click an image** to edit its title, tags, source URLs, and note. Changes are saved at once.
-- **Move an image to the trash** with Delete, or by right-clicking its thumbnail. Its sidecar goes with it.
+- **Sets.** Images with a `set:` tag, such as the pages of one work, are one tile, with their number on it. It opens the first page, and the arrows go through the others. The set's tag, on the image, shows them all in file name order.
+- **Move an image to the trash** with Delete, or by right-clicking its thumbnail; a set's tile moves all its images. Their sidecars go with them.
 
 | Key | Action |
 |---|---|

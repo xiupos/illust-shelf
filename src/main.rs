@@ -84,8 +84,8 @@ enum Msg {
     Retag(String, Option<String>),
     TagsChanged,
     Toast(String),
-    /// From a gallery or the detail page
-    Trashed(PathBuf, Result<(), String>),
+    /// From a gallery or the detail page: one image, or a set's
+    Trashed(Vec<PathBuf>, Result<(), String>),
 }
 
 #[derive(Debug)]
@@ -456,7 +456,7 @@ impl Component for App {
         let input = sender.input_sender();
         let gallery_msg = |output| match output {
             GalleryOutput::Open(open) => Msg::ShowItem(open),
-            GalleryOutput::Trashed(path, result) => Msg::Trashed(path, result),
+            GalleryOutput::Trashed(paths, result) => Msg::Trashed(paths, result),
         };
         let gallery = Gallery::builder().launch(lib.clone()).forward(input, gallery_msg);
         let tag_gallery = Gallery::builder().launch(lib.clone()).forward(input, gallery_msg);
@@ -464,7 +464,7 @@ impl Component for App {
             detail::Output::ShowTag(tag) => Msg::ShowTag(tag),
             detail::Output::TagsChanged => Msg::TagsChanged,
             detail::Output::Toast(text) => Msg::Toast(text),
-            detail::Output::Trashed(path, result) => Msg::Trashed(path, result),
+            detail::Output::Trashed(paths, result) => Msg::Trashed(paths, result),
         });
         let search = Search::builder().launch(lib.clone()).forward(input, move |output| match output {
             SearchOutput::ShowTag(tag) => Msg::ShowTag(tag),
@@ -675,20 +675,22 @@ impl Component for App {
                 self.namespace.emit(NamespaceMsg::Refresh);
             }
             Msg::Toast(text) => w.toast(&text),
-            // The galleries leave the image out, keeping their scroll positions; the detail page
+            // The galleries leave the images out, keeping their scroll positions; the detail page
             // goes back to the one it was opened from
-            Msg::Trashed(path, result) => {
+            Msg::Trashed(paths, result) => {
                 w.toast(result.as_ref().map_or_else(|e| e.as_str(), |()| "Moved to Trash"));
-                if self.lib.borrow().get(&path).is_some() {
+                let gone: Vec<PathBuf> =
+                    paths.into_iter().filter(|p| self.lib.borrow().get(p).is_none()).collect();
+                if gone.is_empty() {
                     return;
                 }
                 if self.lib.borrow().is_empty() {
                     return sender.input(Msg::Reload);
                 }
                 for gallery in [&self.gallery, &self.tag_gallery] {
-                    gallery.emit(GalleryMsg::Removed(path.clone()));
+                    gallery.emit(GalleryMsg::Removed(gone.clone()));
                 }
-                self.search.emit(SearchMsg::Removed(path));
+                self.search.emit(SearchMsg::Removed(gone));
                 sender.input(Msg::TagsChanged);
                 if w.nav.visible_page().as_ref() == Some(self.detail.widget()) {
                     w.nav.pop();

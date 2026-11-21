@@ -14,3 +14,6 @@ gridview.gallery picture { border-radius: 6px; }
 /* The previous / next buttons show while the pointer is on the image, and fade out 3 s after */
 .image-controls { border-radius: 12px; padding: 6px; margin: 18px; opacity: 0; transition: opacity 1s 3s; }
 .image:hover .image-controls { opacity: 1; transition: opacity 200ms; }
+
+/* The number of images on a set's tile */
+.set-badge { margin: 6px; padding: 1px 8px; border-radius: 999px; background: rgba(0, 0, 0, 0.6); color: white; font-size: 0.85em; font-weight: 700; }

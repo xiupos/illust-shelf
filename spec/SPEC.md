@@ -50,13 +50,20 @@ A gallery lists images: all of them, or those with one tag.
 
 - **Order.** Newest modification time first, then by ID. A gallery of a tag that starts with `set:` is instead in file name order, then by ID.
 - **Search.** The text is trimmed. An image matches if its title, its note, or one of its tags contains the text, ignoring case. An empty text matches all.
+- **Sets.** The images with a tag that starts with `set:` are a set, such as the pages of one work. An image with several such tags belongs to the first one's set. A gallery shows its images as entries, one per tile:
+  - The images of a set that the gallery lists are one entry, which stands where the newest of them would. Its images are in file name order, then by ID; the first is its cover, and the tile shows how many there are. Only the images the gallery lists are in it: those with the tag, or matching the search.
+  - Every other image is an entry of its own.
+  - A gallery of a `set:` tag has an entry per image.
+- **The images of a gallery,** in order, are its entries' images. Previous / next on the image's screen goes through them, the pages of a set too.
+- Opening an entry opens its cover on the image's screen.
 - Editing an image does not reorder or refilter a gallery that is open.
 
 ## Tags
 
 A tag is a string. The part before its first `:`, if any, is its **namespace**: `creator` for `creator:Name`. Creators, ratings, and works are plain tags with a namespace.
 
-- **The tags in use (cases)**, each with the number of images that have it (an image counts once), and a cover: the first image of the tag's gallery. They are ordered by that number, largest first, then by name.
+- **The tags in use (cases)**, each with the number of images that have it (an image counts once, and so does each page of a set), and a cover: the cover of the first entry of the tag's gallery. They are ordered by that number, largest first, then by name.
+- **Sets in the search (cases).** The search leaves out the tags that start with `set:`, in its sections and in the tags it finds: their images are tiles already.
 - **Sections (cases).** Tags are grouped by namespace, in the order of each namespace's most used tag, with the tags without one last. Inside a section, tags keep their order and are shown without the namespace. The heading is the namespace, capitalized.
 - **Search (cases).** The text is trimmed. A tag matches if its name contains the text, ignoring case. Choosing a section's heading searches for `<namespace>:`.
 - **Suggestions (cases).** While the user types a new tag for an image, the app offers the tags in use that contain the trimmed text, ignoring case, and are not on the image yet: the first 5, those that start with the text before the others, and most used first within each. Nothing is offered for an empty text.
@@ -76,7 +83,7 @@ An image is copied into the library's folder, not moved or linked.
 
 ## Removing images
 
-An image is removed together with its sidecar, after the user confirms. Where the platform has a trash, they go there.
+An image is removed together with its sidecar, after the user confirms. Where the platform has a trash, they go there. Removing a set's entry removes all its images; the confirmation says how many.
 
 ## Screens
 
@@ -107,7 +114,7 @@ Thumbnails (the reference makes 512 px center-cropped JPEGs while loading; on de
 - `library`: one folder.
   - `files`: the images, with their modification time in seconds since 1970 and their sidecar, if any.
   - `skipped`: more files, all valid images, that must not show up.
-  - `galleries`: the IDs listed for a tag (`null` for all images) and a search text.
+  - `galleries`: for a tag (`null` for all images) and a search text, the `entries`, each the IDs of its images, and the IDs in order (`expect`).
   - `tags`: the tags in use.
   - `sections`: the namespaces and the tags of each.
   - `tag_searches`: the names of the tags found.

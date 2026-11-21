@@ -98,8 +98,8 @@ pub enum Output {
     ShowTag(String),
     TagsChanged,
     Toast(String),
-    /// The image was moved to the trash, or an error
-    Trashed(PathBuf, Result<(), String>),
+    /// The images were moved to the trash, or an error
+    Trashed(Vec<PathBuf>, Result<(), String>),
 }
 
 #[derive(Debug)]
@@ -484,9 +484,11 @@ impl Component for Detail {
                     }
                 }
             }
-            Msg::Trash => ui::ask_trash(page, &self.lib, self.path().to_owned(), move |path, result| {
-                let _ = sender.output(Output::Trashed(path, result));
-            }),
+            Msg::Trash => {
+                ui::ask_trash(page, &self.lib, vec![self.path().to_owned()], move |paths, result| {
+                    let _ = sender.output(Output::Trashed(paths, result));
+                })
+            }
         }
     }
 

@@ -122,8 +122,8 @@ pub enum SearchMsg {
     /// Reads the tags again
     Refresh,
     Search(String),
-    /// Leaves out an image that is gone
-    Removed(PathBuf),
+    /// Leaves out images that are gone
+    Removed(Vec<PathBuf>),
     /// A tile of a section, or of the tags found
     Activated(Option<usize>, u32),
 }
@@ -261,7 +261,7 @@ impl Component for Search {
                 }
                 self.show_found(w);
             }
-            SearchMsg::Removed(path) => self.gallery.emit(GalleryMsg::Removed(path)),
+            SearchMsg::Removed(paths) => self.gallery.emit(GalleryMsg::Removed(paths)),
             SearchMsg::Activated(section, position) => {
                 let tags = section.map_or(Some(&self.found), |i| self.sections.get(i).map(|(_, tags)| tags));
                 if let Some(tag) = tags.and_then(|tags| tags.get(position as usize)) {

@@ -110,25 +110,8 @@ impl Item {
     }
 
     /// The set the item belongs to: its first tag that starts with `set:`
-    pub fn set(&self) -> Option<&str> {
+    fn set(&self) -> Option<&str> {
         self.meta.tags.iter().find(|t| t.starts_with(SET)).map(String::as_str)
-    }
-}
-
-// MARK: - Entries
-
-/// One tile of a gallery: an image, or the images of a set that the gallery lists
-#[derive(Clone, Debug, PartialEq)]
-pub struct Entry {
-    /// The set's tag, if the entry is a set's
-    pub set: Option<String>,
-    /// The images, in file name order for a set. The first is the cover
-    pub paths: Vec<PathBuf>,
-}
-
-impl Entry {
-    pub fn cover(&self) -> &Path {
-        &self.paths[0]
     }
 }
 
@@ -161,12 +144,17 @@ pub fn split_tag(tag: &str) -> (&str, &str) {
     tag.split_once(':').unwrap_or(("", tag))
 }
 
-/// The tags by namespace, for the search. `tags` is in the order of `Library::tags`, which each
-/// group keeps. Namespaces are in the order of their most used tag; the tags without one ("")
-/// come last
+/// Sets are shown as their images' tiles, so the search leaves out their tags
+fn in_search(tag: &Tag) -> bool {
+    !tag.name.starts_with(SET)
+}
+
+/// The tags by namespace, for the search, but sets. `tags` is in the order of `Library::tags`,
+/// which each group keeps. Namespaces are in the order of their most used tag; the tags without
+/// one ("") come last
 pub fn sections(tags: &[Tag]) -> Vec<(String, Vec<Tag>)> {
     let mut sections: Vec<(String, Vec<Tag>)> = Vec::new();
-    for tag in tags {
+    for tag in tags.iter().filter(|t| in_search(t)) {
         match sections.iter_mut().find(|(space, _)| space == tag.namespace()) {
             Some((_, tags)) => tags.push(tag.clone()),
             None => sections.push((tag.namespace().to_owned(), vec![tag.clone()])),
@@ -176,10 +164,11 @@ pub fn sections(tags: &[Tag]) -> Vec<(String, Vec<Tag>)> {
     sections
 }
 
-/// The tags whose name contains `query`, ignoring case
+/// The tags whose name contains `query`, ignoring case, but sets
 pub fn search_tags(tags: &[Tag], query: &str) -> Vec<Tag> {
     let query = query.trim().to_lowercase();
-    tags.iter().filter(|tag| tag.name.to_lowercase().contains(&query)).cloned().collect()
+    let hit = |tag: &&Tag| in_search(tag) && tag.name.to_lowercase().contains(&query);
+    tags.iter().filter(hit).cloned().collect()
 }
 
 /// Tags to offer while `text` is typed as a new tag of an image: the first `SUGGESTIONS` of
@@ -287,41 +276,43 @@ impl Library {
     }
 
     /// A gallery: the items with `tag` (all if `None`) whose title, note, or tags contain `query`,
-    /// ignoring case. Newest first, the images of a set as one entry where the newest of them
-    /// stands, in file name order. A `set:` tag's gallery is instead one image per entry, in file
-    /// name order
-    pub fn entries(&self, tag: Option<&str>, query: &str) -> Vec<Entry> {
+    /// ignoring case, as entries, one per tile. Newest first, the images of a set as one entry
+    /// where the newest of them stands, in file name order. A `set:` tag's gallery is instead one
+    /// image per entry, in file name order
+    pub fn entries(&self, tag: Option<&str>, query: &str) -> Vec<Vec<PathBuf>> {
         let query = query.trim().to_lowercase();
         let mut items: Vec<&Item> = self.items.iter().filter(|it| it.matches(tag, &query)).collect();
-        if tag.is_some_and(|t| t.starts_with(SET)) {
+        let set_gallery = tag.is_some_and(|t| t.starts_with(SET));
+        if set_gallery {
             items.sort_by_key(|it| it.by_name());
-            return items.into_iter().map(|it| Entry { set: None, paths: vec![it.path.clone()] }).collect();
         }
-        let mut entries: Vec<(Option<&str>, Vec<&Item>)> = Vec::new();
+        let mut entries: Vec<Vec<&Item>> = Vec::new();
         let mut sets: HashMap<&str, usize> = HashMap::new();
         for item in items {
-            match item.set() {
-                Some(set) => match sets.get(set) {
-                    Some(&i) => entries[i].1.push(item),
-                    None => {
-                        sets.insert(set, entries.len());
-                        entries.push((Some(set), vec![item]));
+            match item.set().filter(|_| !set_gallery) {
+                Some(set) => {
+                    let new = entries.len();
+                    let i = *sets.entry(set).or_insert(new);
+                    if i == new {
+                        entries.push(Vec::new());
                     }
-                },
-                None => entries.push((None, vec![item])),
+                    entries[i].push(item);
+                }
+                None => entries.push(vec![item]),
             }
         }
-        let entry = |(set, mut items): (Option<&str>, Vec<&Item>)| {
+        let paths = |mut items: Vec<&Item>| {
             items.sort_by_key(|it| it.by_name());
-            Entry { set: set.map(str::to_owned), paths: items.into_iter().map(|it| it.path.clone()).collect() }
+            items.into_iter().map(|it| it.path.clone()).collect()
         };
-        entries.into_iter().map(entry).collect()
+        entries.into_iter().map(paths).collect()
     }
 
     /// A gallery's images, in order: its entries' images. Previous / next on the image's page
     /// goes through them
+    #[cfg(test)]
     pub fn paths(&self, tag: Option<&str>, query: &str) -> Vec<PathBuf> {
-        self.entries(tag, query).into_iter().flat_map(|e| e.paths).collect()
+        self.entries(tag, query).into_iter().flatten().collect()
     }
 
     /// The tags in use, most used first, then by name
@@ -845,7 +836,7 @@ mod tests {
         for g in library["galleries"].as_array().unwrap() {
             let (tag, query) = (g["tag"].as_str(), g["query"].as_str().unwrap());
             assert_eq!(lib.paths(tag, query), paths(&g["expect"]), "{g}");
-            let entries: Vec<_> = lib.entries(tag, query).into_iter().map(|e| e.paths).collect();
+            let entries = lib.entries(tag, query);
             let expected: Vec<_> = g["entries"].as_array().unwrap().iter().map(paths).collect();
             assert_eq!(entries, expected, "{g}");
         }
