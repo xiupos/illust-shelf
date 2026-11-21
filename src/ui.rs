@@ -81,6 +81,21 @@ pub fn menu_of(items: &[(&str, &str)], target: &glib::Variant) -> gio::Menu {
     menu
 }
 
+/// Adds an action whose parameter is a `T`, such as the item a menu was opened on
+pub fn action_with<T: glib::variant::FromVariant + glib::variant::StaticVariantType>(
+    map: &impl IsA<gio::ActionMap>,
+    name: &str,
+    f: impl Fn(T) + 'static,
+) {
+    let action = gio::SimpleAction::new(name, Some(&T::static_variant_type()));
+    action.connect_activate(move |_, value| {
+        if let Some(value) = value.and_then(|v| v.get::<T>()) {
+            f(value);
+        }
+    });
+    map.add_action(&action);
+}
+
 pub fn menu_button(menu: &gio::Menu) -> gtk::MenuButton {
     gtk::MenuButton::builder()
         .icon_name("open-menu-symbolic")

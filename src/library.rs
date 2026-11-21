@@ -178,7 +178,7 @@ pub fn suggest(known: &[String], attached: &[String], text: &str) -> Vec<String>
 /// An image's tags with `old` renamed to `new`, trimmed; a tag it then has twice is kept where it
 /// came first. `None` if that changes nothing: the image does not have `old`, or `new` is blank or
 /// `old`
-pub fn renamed(tags: &[String], old: &str, new: &str) -> Option<Vec<String>> {
+fn renamed(tags: &[String], old: &str, new: &str) -> Option<Vec<String>> {
     let new = new.trim();
     if new.is_empty() || new == old || !tags.iter().any(|t| t == old) {
         return None;

@@ -3,22 +3,22 @@
 //! The pages are fixed: the top page (all images, and the search), the tags of one namespace, one
 //! tag's gallery, and one image's details. Each exists once and is shown with new content.
 
-mod browse;
 mod detail;
+mod gallery;
 mod library;
+mod tags;
 mod ui;
 
 use adw::prelude::*;
-use browse::{
-    Gallery, GalleryMsg, GalleryOutput, Namespace, NamespaceMsg, Open, Search, SearchMsg, SearchOutput,
-};
 use detail::Detail;
+use gallery::{Gallery, GalleryMsg, GalleryOutput, Open};
 use gtk::{gdk, gio, glib};
 use library::Library;
 use relm4::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::{fs, io};
+use tags::{Namespace, NamespaceMsg, Search, SearchMsg, SearchOutput};
 use ui::Lib;
 
 const APP_ID: &str = "net.xiupos.IllustShelf.Gtk";
@@ -289,14 +289,8 @@ fn add_actions(
     window.add_action(&zoom);
     // The tag tiles' menus, with the tag as the target
     for (name, msg) in [("rename-tag", Msg::RenameTag as fn(String) -> Msg), ("remove-tag", Msg::RemoveTag)] {
-        let action = gio::SimpleAction::new(name, Some(glib::VariantTy::STRING));
         let s = sender.clone();
-        action.connect_activate(move |_, tag| {
-            if let Some(tag) = tag.and_then(|t| t.get::<String>()) {
-                s.input(msg(tag));
-            }
-        });
-        window.add_action(&action);
+        ui::action_with(window, name, move |tag| s.input(msg(tag)));
     }
     // A toggle button with this action shows the window's state
     let fullscreen = gio::SimpleAction::new_stateful("fullscreen", None, &false.to_variant());
@@ -601,7 +595,7 @@ impl Component for App {
             }
             Msg::ShowNamespace(space) => {
                 self.namespace.emit(NamespaceMsg::Show(space.clone()));
-                w.namespace.set_title(&browse::heading(&space));
+                w.namespace.set_title(&tags::heading(&space));
                 w.nav.push(&w.namespace);
             }
             Msg::ShowTag(tag) => {

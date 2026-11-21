@@ -9,7 +9,8 @@ The UI is built with [Relm4](https://relm4.org) components, which talk through m
 | File | Contents |
 |---|---|
 | `src/main.rs` | The window (`App`): pages and navigation, zoom, loading, adding images. Also the settings file |
-| `src/browse.rs` | `Gallery`, a grid of thumbnails; `Search`, the top page's search: the tags by section, then the tags and images that match; and `Namespace`, all the tags of a section |
+| `src/gallery.rs` | `Gallery`, a grid of thumbnails: all images, a tag's, or those a search finds |
+| `src/tags.rs` | Tag tiles; `Search`, the top page's search: the tags by section, then the tags and images that match; and `Namespace`, all the tags of a section |
 | `src/detail.rs` | `Detail`: one image and the pane that edits its sidecar |
 | `src/ui.rs`, `src/style.css` | Shared widgets, and the CSS |
 | `src/library.rs` | The images of a folder and their sidecars: scanning, thumbnails, filtering, saving, importing, and the rules for tags (sections, search, suggestions). No GTK. Has the tests |
