@@ -120,6 +120,9 @@ struct Item {
     /// The file name: the last part of the ID
     var name: Substring { id.split(separator: "/").last ?? "" }
 
+    /// The set the item belongs to: its first tag that starts with `set:`
+    var set: String? { meta.tags.first { $0.hasPrefix(setPrefix) } }
+
     /// `query` is trimmed and lower case
     func matches(tag: String?, query: String) -> Bool {
         let hit = { (s: String) in s.lowercased().contains(query) }
@@ -150,7 +153,7 @@ struct Tag: Identifiable, Equatable {
     let name: String
     /// The number of items with the tag
     let count: Int
-    /// The first image of the tag's gallery
+    /// The cover of the first entry of the tag's gallery
     let cover: String
 
     var id: String { name }
@@ -172,12 +175,17 @@ struct TagSection: Identifiable {
     var id: String { namespace }
 }
 
-/// The tags by namespace, for an empty Search. Each section keeps the order of `tags`, which is
-/// that of `Library.tags()`. Namespaces are in the order of their most used tag; tags without
-/// one ("") come last
+/// Sets are shown as their images' tiles, so Search leaves out their tags
+private func inSearch(_ tag: Tag) -> Bool {
+    !tag.name.hasPrefix(setPrefix)
+}
+
+/// The tags by namespace, for an empty Search, but sets. Each section keeps the order of `tags`,
+/// which is that of `Library.tags()`. Namespaces are in the order of their most used tag; tags
+/// without one ("") come last
 func sections(_ tags: [Tag]) -> [TagSection] {
     var sections: [TagSection] = []
-    for tag in tags {
+    for tag in tags where inSearch(tag) {
         if let i = sections.firstIndex(where: { $0.namespace == tag.namespace }) {
             sections[i].tags.append(tag)
         } else {
@@ -187,10 +195,10 @@ func sections(_ tags: [Tag]) -> [TagSection] {
     return sections.filter { !$0.namespace.isEmpty } + sections.filter { $0.namespace.isEmpty }
 }
 
-/// The tags whose name contains `query`, ignoring case
+/// The tags whose name contains `query`, ignoring case, but sets
 func searchTags(_ tags: [Tag], _ query: String) -> [Tag] {
     let query = query.trimmed.lowercased()
-    return tags.filter { query.isEmpty || $0.name.lowercased().contains(query) }
+    return tags.filter { inSearch($0) && (query.isEmpty || $0.name.lowercased().contains(query)) }
 }
 
 /// Tags to offer while `text` is typed as a new tag of an image: the first `suggestionCount` of
@@ -275,24 +283,50 @@ struct Library {
     }
 
     /// A gallery: the items with `tag` (all if nil) whose title, note, or tags contain `query`,
-    /// ignoring case. Newest first, except a `set:` tag's, which is in file name order
-    func paths(tag: String?, query: String) -> [String] {
+    /// ignoring case, as entries, one per tile, each the IDs of its images. Newest first, the
+    /// images of a set as one entry where the newest of them stands, in file name order. A `set:`
+    /// tag's gallery is instead one image per entry, in file name order
+    func entries(tag: String?, query: String) -> [[String]] {
         let query = query.trimmed.lowercased()
         var found = items.filter { $0.matches(tag: tag, query: query) }
-        if let tag, tag.hasPrefix(setPrefix) {
+        let setGallery = tag?.hasPrefix(setPrefix) ?? false
+        if setGallery {
             found.sort(by: byName)
         }
-        return found.map(\.id)
+        var entries: [[Item]] = []
+        var sets: [String: Int] = [:]
+        for item in found {
+            if let set = item.set, !setGallery {
+                if let i = sets[set] {
+                    entries[i].append(item)
+                } else {
+                    sets[set] = entries.count
+                    entries.append([item])
+                }
+            } else {
+                entries.append([item])
+            }
+        }
+        return entries.map { $0.sorted(by: byName).map(\.id) }
+    }
+
+    /// A gallery's images, in order: its entries' images. The viewer pages through them
+    func paths(tag: String?, query: String) -> [String] {
+        entries(tag: tag, query: query).flatMap { $0 }
     }
 
     /// The tags in use, most used first, then by name
     func tags() -> [Tag] {
+        // The items are newest first, so a tag's first item is where its first entry stands. If
+        // that item is in a set, the cover is the set's first image by name that has the tag
         var tags: [String: (count: Int, cover: Int)] = [:]
         for (i, item) in items.enumerated() {
             for name in Set(item.meta.tags) {
                 var tag = tags[name] ?? (0, i)
                 tag.count += 1
-                if name.hasPrefix(setPrefix) && byName(item, items[tag.cover]) {
+                let cover = items[tag.cover]
+                let grouped = !name.hasPrefix(setPrefix) && cover.set != nil && cover.set == item.set
+                if (name.hasPrefix(setPrefix) || grouped) && byName(item, cover) {
                     tag.cover = i
                 }
                 tags[name] = tag
@@ -831,6 +865,8 @@ enum Tests {
         for g in library["galleries"]!.array! {
             let found = lib.paths(tag: g["tag"]!.string, query: g["query"]!.string!)
             check(found == g["expect"]!.strings!, "gallery \(g.pretty()): \(found)")
+            let entries = lib.entries(tag: g["tag"]!.string, query: g["query"]!.string!)
+            check(entries == g["entries"]!.array!.map { $0.strings! }, "entries \(g.pretty()): \(entries)")
         }
         let tags = lib.tags()
         let expected = library["tags"]!.array!.map {

@@ -4,9 +4,10 @@ import SwiftUI
 
 // MARK: - Gallery
 
-/// A grid of the images with `tag` (all if nil) that match `query`, under `header`. The list is
-/// made again only by a search, a reload, or another tag, so that editing an image does not
-/// reorder or refilter it
+/// A grid of the images with `tag` (all if nil) that match `query`, under `header`: a tile for
+/// each image, or for the images of a set, which shows how many. A tile opens its cover, and the
+/// viewer pages through all the images, the pages of sets too. The list is made again only by a
+/// search, a reload, or another tag, so that editing an image does not reorder or refilter it
 struct Gallery<Header: View>: View {
     let tag: String?
     let query: String
@@ -17,30 +18,47 @@ struct Gallery<Header: View>: View {
     @Environment(Shelf.self) private var shelf
     @Environment(Router.self) private var router
     @AppStorage("tileSize") private var tileSize = TileSize.medium
-    @State private var ids: [String] = []
-    /// The image the user is asked about deleting
+    /// Each the IDs of a tile's images; the first is its cover
+    @State private var entries: [[String]] = []
+    /// The cover of the tile the user is asked about deleting
     @State private var deleting: String?
 
     var body: some View {
         // Images removed since the list was made are left out
-        let shown = ids.filter { shelf.library.get($0) != nil }
+        let shown = entries.map { $0.filter { shelf.library.get($0) != nil } }.filter { !$0.isEmpty }
+        let all = shown.flatMap { $0 }
         ScrollView {
             header
             LazyVGrid(columns: [GridItem(.adaptive(minimum: tileSize.minimum), spacing: 2)], spacing: 2) {
-                ForEach(shown, id: \.self) { id in
+                ForEach(shown, id: \.self) { ids in
+                    let cover = ids[0]
                     Button {
-                        router.view(id, in: shown)
+                        router.view(cover, in: all)
                     } label: {
-                        Thumbnail(id: id)
+                        Thumbnail(id: cover)
+                            .overlay(alignment: .topTrailing) {
+                                if ids.count > 1 {
+                                    Text("\(ids.count)")
+                                        .font(.caption.bold())
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 2)
+                                        .background(.black.opacity(0.6), in: .capsule)
+                                        .foregroundStyle(.white)
+                                        .padding(6)
+                                }
+                            }
                     }
                     .buttonStyle(.plain)
-                    .zoomSource(id)
+                    .zoomSource(cover)
                     .contextMenu {
-                        ShareLink(item: shelf.library.file(id))
-                        Button("Delete", systemImage: "trash", role: .destructive) { deleting = id }
+                        ShareLink(items: ids.map { shelf.library.file($0) })
+                        Button("Delete", systemImage: "trash", role: .destructive) { deleting = cover }
                     }
-                    .confirmsDeleting(Binding { deleting == id } set: { if !$0 { deleting = nil } }) {
-                        shelf.remove(id)
+                    .confirmsDeleting(Binding { deleting == cover } set: { if !$0 { deleting = nil } },
+                                      count: ids.count) {
+                        for id in ids {
+                            guard shelf.remove(id) else { break }
+                        }
                     }
                 }
             }
@@ -51,7 +69,7 @@ struct Gallery<Header: View>: View {
             }
         }
         .task(id: Listing(generation: shelf.generation, tag: tag, query: query)) {
-            ids = shelf.library.paths(tag: tag, query: query)
+            entries = shelf.library.entries(tag: tag, query: query)
         }
     }
 

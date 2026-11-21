@@ -77,35 +77,52 @@
         "sidecar": { "v": 1, "note": "memo", "tags": ["x", "x", "creator:Alice", "set:S"] }
       },
       { "path": "sub/c.png", "mtime": 500, "sidecar": { "v": 1, "tags": ["creator:Bob", "set:S"] } },
-      { "path": "d.png", "mtime": 200 }
+      { "path": "d.png", "mtime": 200 },
+      { "path": "g.png", "mtime": 600, "sidecar": { "v": 1, "tags": ["set:T"] } },
+      { "path": "h.png", "mtime": 100, "sidecar": { "v": 1, "tags": ["z", "set:T", "set:S"] } },
+      { "path": "k.png", "mtime": 450 }
     ],
     "skipped": [".hidden.png", ".dir/e.png", "f.sync-conflict-20260101-000000-ABC.png", "readme.txt"],
     "galleries": [
-      { "tag": null, "query": "", "expect": ["sub/c.png", "b.PNG", "a.png", "d.png"] },
-      { "tag": null, "query": "SUN", "expect": ["a.png"] },
-      { "tag": null, "query": " memo ", "expect": ["b.PNG"] },
-      { "tag": null, "query": "bob", "expect": ["sub/c.png"] },
-      { "tag": null, "query": "nothing", "expect": [] },
-      { "tag": "x", "query": "", "expect": ["b.PNG", "a.png"] },
-      { "tag": "x", "query": "memo", "expect": ["b.PNG"] },
-      { "tag": "set:S", "query": "", "expect": ["a.png", "b.PNG", "sub/c.png"] }
+      {
+        "tag": null,
+        "query": "",
+        "entries": [["g.png", "h.png"], ["a.png", "b.PNG", "sub/c.png"], ["k.png"], ["d.png"]],
+        "expect": ["g.png", "h.png", "a.png", "b.PNG", "sub/c.png", "k.png", "d.png"]
+      },
+      { "tag": null, "query": "SUN", "entries": [["a.png"]], "expect": ["a.png"] },
+      { "tag": null, "query": " memo ", "entries": [["b.PNG"]], "expect": ["b.PNG"] },
+      { "tag": null, "query": "bob", "entries": [["sub/c.png"]], "expect": ["sub/c.png"] },
+      { "tag": null, "query": "z", "entries": [["h.png"]], "expect": ["h.png"] },
+      { "tag": null, "query": "nothing", "entries": [], "expect": [] },
+      { "tag": "x", "query": "", "entries": [["a.png", "b.PNG"]], "expect": ["a.png", "b.PNG"] },
+      { "tag": "x", "query": "memo", "entries": [["b.PNG"]], "expect": ["b.PNG"] },
+      {
+        "tag": "set:S",
+        "query": "",
+        "entries": [["a.png"], ["b.PNG"], ["sub/c.png"], ["h.png"]],
+        "expect": ["a.png", "b.PNG", "sub/c.png", "h.png"]
+      },
+      { "tag": "set:T", "query": "", "entries": [["g.png"], ["h.png"]], "expect": ["g.png", "h.png"] }
     ],
     "tags": [
-      { "name": "set:S", "count": 3, "cover": "a.png" },
-      { "name": "creator:Alice", "count": 2, "cover": "b.PNG" },
-      { "name": "x", "count": 2, "cover": "b.PNG" },
+      { "name": "set:S", "count": 4, "cover": "a.png" },
+      { "name": "creator:Alice", "count": 2, "cover": "a.png" },
+      { "name": "set:T", "count": 2, "cover": "g.png" },
+      { "name": "x", "count": 2, "cover": "a.png" },
       { "name": "creator:Bob", "count": 1, "cover": "sub/c.png" },
-      { "name": "y", "count": 1, "cover": "a.png" }
+      { "name": "y", "count": 1, "cover": "a.png" },
+      { "name": "z", "count": 1, "cover": "h.png" }
     ],
     "sections": [
-      { "namespace": "set", "tags": ["set:S"] },
       { "namespace": "creator", "tags": ["creator:Alice", "creator:Bob"] },
-      { "namespace": "", "tags": ["x", "y"] }
+      { "namespace": "", "tags": ["x", "y", "z"] }
     ],
     "tag_searches": [
       { "query": " ALI ", "expect": ["creator:Alice"] },
-      { "query": ":", "expect": ["set:S", "creator:Alice", "creator:Bob"] },
-      { "query": "z", "expect": [] }
+      { "query": ":", "expect": ["creator:Alice", "creator:Bob"] },
+      { "query": "set", "expect": [] },
+      { "query": "w", "expect": [] }
     ]
   },
   "renames": [

@@ -122,12 +122,17 @@ private struct ZoomTransition: ViewModifier {
 // MARK: - Deleting
 
 extension View {
-    /// Asks before `delete` is done, from the view that this is on
-    func confirmsDeleting(_ isPresented: Binding<Bool>, delete: @escaping () -> Void) -> some View {
-        confirmationDialog("Delete Image", isPresented: isPresented) {
-            Button("Delete Image", role: .destructive, action: delete)
+    /// Asks before `delete` is done, from the view that this is on: of one image, or of the
+    /// `count` images of a set
+    func confirmsDeleting(_ isPresented: Binding<Bool>, count: Int = 1,
+                          delete: @escaping () -> Void) -> some View {
+        let title = count == 1 ? "Delete Image" : "Delete \(count) Images"
+        return confirmationDialog(title, isPresented: isPresented) {
+            Button(title, role: .destructive, action: delete)
         } message: {
-            Text("The image and its title, tags, and note will be deleted from the folder. This can't be undone.")
+            Text(count == 1
+                ? "The image and its title, tags, and note will be deleted from the folder. This can't be undone."
+                : "These \(count) images and their titles, tags, and notes will be deleted from the folder. This can't be undone.")
         }
     }
 }
