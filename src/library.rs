@@ -319,20 +319,32 @@ impl Library {
         }
     }
 
-    /// Renames a tag in every image that has it, each read again first (`renamed`). Returns the
-    /// number of images changed, and of those that could not be, such as read-only ones
+    /// Renames a tag in every image that has it (`renamed`). Returns the number of images changed,
+    /// and of those that could not be, such as read-only ones
     pub fn rename_tag(&mut self, old: &str, new: &str, now: &str) -> (usize, usize) {
-        let paths: Vec<PathBuf> = self
-            .items
-            .iter()
-            .filter(|it| it.meta.tags.iter().any(|t| t == old))
-            .map(|it| it.path.clone())
-            .collect();
+        self.retag(old, now, |tags| renamed(tags, old, new))
+    }
+
+    /// Takes a tag off every image that has it. Returns as `rename_tag`
+    pub fn remove_tag(&mut self, tag: &str, now: &str) -> (usize, usize) {
+        self.retag(tag, now, |tags| Some(tags.iter().filter(|t| *t != tag).cloned().collect()))
+    }
+
+    /// Gives every image with `tag` the tags `change` makes of its own, each read again first.
+    /// `change` gives `None` to leave an image as it is
+    fn retag(
+        &mut self,
+        tag: &str,
+        now: &str,
+        change: impl Fn(&[String]) -> Option<Vec<String>>,
+    ) -> (usize, usize) {
+        let has = |it: &Item| it.meta.tags.iter().any(|t| t == tag);
+        let paths: Vec<PathBuf> = self.items.iter().filter(|it| has(it)).map(|it| it.path.clone()).collect();
         let (mut changed, mut failed) = (0, 0);
         for path in paths {
             self.refresh(&path);
-            let Some(item) = self.get(&path) else { continue };
-            let Some(tags) = renamed(&item.meta.tags, old, new) else { continue };
+            let Some(item) = self.get(&path).filter(|it| has(it)) else { continue };
+            let Some(tags) = change(&item.meta.tags) else { continue };
             let meta = Meta { tags, ..item.meta.clone() };
             match self.save(&path, meta, now) {
                 Ok(()) => changed += 1,
@@ -649,6 +661,10 @@ mod tests {
         let names: Vec<_> = lib.tags().into_iter().map(|t| (t.name, t.count)).collect();
         assert_eq!(names, [("dog".into(), 3), ("cat".into(), 1), ("x".into(), 1)]);
         assert_eq!(lib.rename_tag("missing", "y", NOW), (0, 0));
+        assert_eq!(lib.remove_tag("dog", NOW), (3, 0));
+        assert_eq!(json(&dir.join("a.png")), json!({"v": 1, "title": "a", "tags": ["x"]}));
+        assert_eq!(json(&dir.join("b.png")), json!({"v": 1}));
+        assert_eq!(json(&dir.join("d.png")), json!({"v": 1, "title": "new"}));
     }
 
     #[test]

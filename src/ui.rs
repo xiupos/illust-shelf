@@ -70,12 +70,14 @@ pub fn context_menu(widget: &impl IsA<gtk::Widget>, model: impl Fn() -> gio::Men
     widget.add_controller(press);
 }
 
-/// A menu of one item, whose action gets `target`
-pub fn menu_of(label: &str, action: &str, target: &glib::Variant) -> gio::Menu {
-    let item = gio::MenuItem::new(Some(label), None);
-    item.set_action_and_target_value(Some(action), Some(target));
+/// A menu of items (labels and actions) whose actions all get `target`
+pub fn menu_of(items: &[(&str, &str)], target: &glib::Variant) -> gio::Menu {
     let menu = gio::Menu::new();
-    menu.append_item(&item);
+    for (label, action) in items {
+        let item = gio::MenuItem::new(Some(label), None);
+        item.set_action_and_target_value(Some(action), Some(target));
+        menu.append_item(&item);
+    }
     menu
 }
 

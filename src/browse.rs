@@ -72,7 +72,7 @@ impl RelmGridItem for Thumb {
         let p = path.clone();
         ui::context_menu(&picture, move || {
             let bytes = p.borrow().as_os_str().as_bytes().to_vec();
-            ui::menu_of("Move to Trash", "gallery.trash", &bytes.to_variant())
+            ui::menu_of(&[("Move to Trash", "gallery.trash")], &bytes.to_variant())
         });
         (picture, path)
     }
@@ -208,6 +208,10 @@ pub enum SearchMsg {
     Rename(String),
     /// Renames the tag in every image that has it
     Renamed(String, String),
+    /// Asks whether to remove the tag
+    Remove(String),
+    /// Takes the tag off every image that has it
+    Untag(String),
 }
 
 #[derive(Debug)]
@@ -284,7 +288,8 @@ impl RelmGridItem for Tile {
         tile.add_overlay(&text);
         let name = widgets.name.clone();
         ui::context_menu(&tile, move || {
-            ui::menu_of("Rename Tag…", "search.rename", &name.borrow().to_variant())
+            let items = [("Rename Tag…", "search.rename"), ("Remove Tag…", "search.remove")];
+            ui::menu_of(&items, &name.borrow().to_variant())
         });
         (tile, widgets)
     }
@@ -378,14 +383,18 @@ impl Component for Search {
         stack.add_named(&results, Some("results"));
         // The tiles' menus
         let actions = gio::SimpleActionGroup::new();
-        let rename = gio::SimpleAction::new("rename", Some(glib::VariantTy::STRING));
-        let s = sender.clone();
-        rename.connect_activate(move |_, tag| {
-            if let Some(tag) = tag.and_then(|t| t.get::<String>()) {
-                s.input(SearchMsg::Rename(tag));
-            }
-        });
-        actions.add_action(&rename);
+        for (name, msg) in
+            [("rename", SearchMsg::Rename as fn(String) -> SearchMsg), ("remove", SearchMsg::Remove)]
+        {
+            let action = gio::SimpleAction::new(name, Some(glib::VariantTy::STRING));
+            let s = sender.clone();
+            action.connect_activate(move |_, tag| {
+                if let Some(tag) = tag.and_then(|t| t.get::<String>()) {
+                    s.input(msg(tag));
+                }
+            });
+            actions.add_action(&action);
+        }
         stack.insert_action_group("search", Some(&actions));
         let model = Search {
             lib,
@@ -441,14 +450,16 @@ impl Component for Search {
             }
             SearchMsg::Rename(tag) => ask_rename(root, tag, &sender),
             SearchMsg::Renamed(old, new) => {
-                let (changed, failed) = self.lib.borrow_mut().rename_tag(&old, &new, &ui::now());
-                let images = |n: usize| format!("{n} image{}", if n == 1 { "" } else { "s" });
-                let text = match failed {
-                    0 => format!("Renamed in {}", images(changed)),
-                    n => format!("Renamed in {}; {} could not be changed", images(changed), images(n)),
-                };
-                sender.output(SearchOutput::Toast(text)).unwrap();
-                sender.input(SearchMsg::Refresh);
+                let result = self.lib.borrow_mut().rename_tag(&old, &new, &ui::now());
+                self.retagged("Renamed in", result, &sender);
+            }
+            SearchMsg::Remove(tag) => {
+                let count = self.tags.iter().find(|t| t.name == tag).map_or(0, |t| t.count);
+                ask_remove(root, tag, count, &sender);
+            }
+            SearchMsg::Untag(tag) => {
+                let result = self.lib.borrow_mut().remove_tag(&tag, &ui::now());
+                self.retagged("Removed from", result, &sender);
             }
         }
     }
@@ -484,7 +495,37 @@ fn ask_rename(parent: &gtk::Stack, tag: String, sender: &ComponentSender<Search>
     dialog.present(Some(parent));
 }
 
+/// Asks whether to take the tag off the `count` images that have it, then does
+fn ask_remove(parent: &gtk::Stack, tag: String, count: usize, sender: &ComponentSender<Search>) {
+    let dialog = adw::AlertDialog::new(
+        Some(&format!("Remove “{tag}”?")),
+        Some(&format!("It is taken off {}, which stay.", images(count))),
+    );
+    dialog.add_responses(&[("cancel", "_Cancel"), ("remove", "_Remove")]);
+    dialog.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    let s = sender.clone();
+    dialog.connect_response(Some("remove"), move |_, _| s.input(SearchMsg::Untag(tag.clone())));
+    dialog.present(Some(parent));
+}
+
+/// "1 image", "2 images"
+fn images(n: usize) -> String {
+    format!("{n} image{}", if n == 1 { "" } else { "s" })
+}
+
 impl Search {
+    /// Tells how renaming or removing a tag went, and shows the tags again
+    fn retagged(&self, done: &str, (changed, failed): (usize, usize), sender: &ComponentSender<Search>) {
+        let text = match failed {
+            0 => format!("{done} {}", images(changed)),
+            n => format!("{done} {}; {} could not be changed", images(changed), images(n)),
+        };
+        sender.output(SearchOutput::Toast(text)).unwrap();
+        sender.input(SearchMsg::Refresh);
+    }
+
     /// Shows the tags that match the search, and the page for it
     fn show_found(&mut self, w: &mut SearchWidgets) {
         self.found = library::search_tags(&self.tags, &self.query);
