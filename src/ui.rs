@@ -289,8 +289,8 @@ pub fn thumbnail() -> gtk::Picture {
 /// fill the row
 pub fn tile_grid(grid: &gtk::GridView) {
     grid.set_single_click_activate(true);
-    // GTK's default is 7
-    grid.set_max_columns(64);
+    // GTK keeps about 30 rows of this many tiles, each with its thumbnail, whatever is shown
+    grid.set_max_columns(16);
     // Rows as tall as a square thumbnail at the stretched width, not at the minimum
     grid.set_vscroll_policy(gtk::ScrollablePolicy::Natural);
     grid.add_css_class("gallery");

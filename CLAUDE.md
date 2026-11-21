@@ -25,7 +25,7 @@ Crates are renamed: `gtk` is gtk4 and `adw` is libadwaita, at the versions relm4
 - Rules already in SPEC.md (IDs, sidecars, saving, order) are not repeated here. Sidecars are read into `Meta`; unknown keys go to `extra`. `added`'s time comes from the caller, which keeps the library free of glib.
 - **Scanning** (`walkdir`) follows symlinks; files are deduplicated by canonical path.
 - **Thumbnails**: named by a UUIDv5 of the image's ID, in a cache folder per library named by a UUIDv5 of its path (`main.rs`), remade when older than the image. Images that fail to decode are left out. `decode` turns images upright by their EXIF orientation, for thumbnails and the detail page; a thumbnail is turned after it is cropped, which costs less and gives the same square.
-- Timing: a thumbnail of a 2400×1600 JPEG takes about 18 ms on 8 cores; a cached load of 3000 images about 10 ms.
+- Timing: a thumbnail of a 2400×1600 JPEG takes about 18 ms on 8 cores; a cached load of 3000 images about 10 ms. What costs is showing them: a `GridView` keeps about 30 rows of `max_columns` tiles, each with a 512 px thumbnail decoded (1 MB), so `ui::tile_grid` caps the columns at 16. At 64, a library of 4400 images took 5 s and 1.8 GB to show; at 16, 1.5 s and 0.6 GB.
 
 ## UI
 
