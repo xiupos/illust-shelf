@@ -59,7 +59,7 @@ A tag is a string. The part before its first `:`, if any, is its **namespace**: 
 - **The tags in use (cases)**, each with the number of images that have it (an image counts once), and a cover: the first image of the tag's gallery. They are ordered by that number, largest first, then by name.
 - **Sections (cases).** Tags are grouped by namespace, in the order of each namespace's most used tag, with the tags without one last. Inside a section, tags keep their order and are shown without the namespace. The heading is the namespace, capitalized.
 - **Search (cases).** The text is trimmed. A tag matches if its name contains the text, ignoring case. Choosing a section's heading searches for `<namespace>:`.
-- **Suggestions (cases).** While the user types a new tag for an image, the app offers the tags in use that start with the trimmed text, ignoring case, and are not on the image yet: the first 5, most used first. Nothing is offered for an empty text.
+- **Suggestions (cases).** While the user types a new tag for an image, the app offers the tags in use that contain the trimmed text, ignoring case, and are not on the image yet: the first 5, those that start with the text before the others, and most used first within each. Nothing is offered for an empty text.
 - **Adding** a tag or a URL trims it, and does nothing if it is empty or already on the image.
 - The app must not change a field's text while the user types in it, since that breaks input methods. Suggestions are chosen, not completed into the field.
 

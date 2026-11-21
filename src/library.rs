@@ -161,13 +161,18 @@ pub fn search_tags(tags: &[Tag], query: &str) -> Vec<Tag> {
 }
 
 /// Tags to offer while `text` is typed as a new tag of an image: the first `SUGGESTIONS` of
-/// `known` (every tag in use, most used first) that start with it, ignoring case, and are not
-/// `attached` to the image yet
+/// `known` (every tag in use, most used first) that contain it, ignoring case, and are not
+/// `attached` to the image yet. Those that start with it come first
 pub fn suggest(known: &[String], attached: &[String], text: &str) -> Vec<String> {
     let text = text.trim().to_lowercase();
-    let fits =
-        |tag: &&String| !text.is_empty() && tag.to_lowercase().starts_with(&text) && !attached.contains(tag);
-    known.iter().filter(fits).take(SUGGESTIONS).cloned().collect()
+    if text.is_empty() {
+        return Vec::new();
+    }
+    let (starts, rest): (Vec<_>, Vec<_>) = known
+        .iter()
+        .filter(|tag| tag.to_lowercase().contains(&text) && !attached.contains(tag))
+        .partition(|tag| tag.to_lowercase().starts_with(&text));
+    starts.into_iter().chain(rest).take(SUGGESTIONS).cloned().collect()
 }
 
 /// Adds `value`, trimmed, to an image's tags or URLs. false if it is empty or already there
