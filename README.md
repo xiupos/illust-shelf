@@ -7,7 +7,7 @@ A file-based illustration library for iPhone and iPad. Your images stay in an or
 Choose a folder of images, for example one that a sync app keeps up to date. The app reads the images under it, at any depth.
 
 - **Library** shows every image, newest first. Add images with +, or drop them on it; they are copied into the folder. Pull down to reload after the folder has changed.
-- **Search** shows the tags in use by namespace (`creator:Name` is under Creator) until you type, then the tags and the images whose title, note, or tags match.
+- **Search** shows the tags in use by namespace (`creator:Name` is under Creator) until you type, then the tags and the images whose title, note, or tags match. Touch and hold a tag to rename or remove it on every image.
 - **Tap an image** to look at it: swipe for the next, pinch or double tap to zoom, tap to hide the bars. Info (ⓘ) edits its title, note, tags, and sources, and saves as you type.
 
 With a keyboard: ⌘R reloads, ⌘O chooses a folder, ⌘V pastes an image; while looking at an image, ← and → page, ⌘I shows Info, ⌘⌫ deletes it, and Esc closes it.
