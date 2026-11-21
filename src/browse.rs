@@ -375,8 +375,6 @@ impl Component for Search {
         results.append(&found_row);
         gallery.widget().set_vexpand(true);
         results.append(gallery.widget());
-        scroll_with(gallery.widget());
-        let results = ui::scrolled(&results);
         stack.add_named(&results, Some("results"));
         // The tiles' menus
         let actions = gio::SimpleActionGroup::new();
@@ -453,15 +451,6 @@ impl Component for Search {
                 sender.input(SearchMsg::Refresh);
             }
         }
-    }
-}
-
-/// Has the gallery scroll with what is above it, in a scrolled window around both, instead of in
-/// its own. Its grid then makes a tile for every image, not only for those in view
-fn scroll_with(gallery: &gtk::Stack) {
-    if let Some(scrolled) = gallery.child_by_name("content").and_downcast::<gtk::ScrolledWindow>() {
-        scrolled.set_vscrollbar_policy(gtk::PolicyType::Never);
-        scrolled.set_propagate_natural_height(true);
     }
 }
 
