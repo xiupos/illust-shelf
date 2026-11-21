@@ -38,6 +38,8 @@ struct App {
     search: Controller<Search>,
     namespace: Controller<Namespace>,
     tag_gallery: Controller<Gallery>,
+    /// The tag of the tag's page
+    tag: String,
     detail: Controller<Detail>,
 }
 
@@ -51,6 +53,8 @@ struct Widgets {
     namespace: adw::NavigationPage,
     tag: adw::NavigationPage,
     tag_search: ui::SearchView,
+    /// The tag's menu, on its page
+    tag_menu: gtk::MenuButton,
     loading: adw::NavigationPage,
     empty: adw::NavigationPage,
     zoom: gio::SimpleAction,
@@ -257,13 +261,14 @@ fn namespace_page(namespace: &Controller<Namespace>) -> adw::NavigationPage {
     adw::NavigationPage::new(&ui::bin(&view), "")
 }
 
-/// One tag's images, with a search bar
-fn tag_page(gallery: &Controller<Gallery>) -> (adw::NavigationPage, ui::SearchView) {
+/// One tag's images, with a search bar, and the tag's menu
+fn tag_page(gallery: &Controller<Gallery>) -> (adw::NavigationPage, ui::SearchView, gtk::MenuButton) {
+    let menu = gtk::MenuButton::builder().icon_name("view-more-symbolic").tooltip_text("Tag Menu").build();
+    let header = adw::HeaderBar::new();
+    header.pack_end(&menu);
     let g = gallery.sender().clone();
-    let search = ui::search_view(&adw::HeaderBar::new(), gallery.widget(), move |query| {
-        g.emit(GalleryMsg::Search(query));
-    });
-    (adw::NavigationPage::new(&ui::bin(&search.view), ""), search)
+    let search = ui::search_view(&header, gallery.widget(), move |query| g.emit(GalleryMsg::Search(query)));
+    (adw::NavigationPage::new(&ui::bin(&search.view), ""), search, menu)
 }
 
 // MARK: - Actions and keys
@@ -401,6 +406,15 @@ impl Widgets {
 }
 
 impl App {
+    /// Puts the tag on the tag's page, without going to it
+    fn show_tag(&mut self, w: &Widgets, tag: &str) {
+        self.tag = tag.to_owned();
+        self.tag_gallery.emit(GalleryMsg::Show(Some(self.tag.clone())));
+        w.tag_search.bar.set_search_mode(false);
+        w.tag.set_title(tag);
+        w.tag_menu.set_menu_model(Some(&ui::tag_menu(tag)));
+    }
+
     fn save_config(&self, w: &Widgets) {
         if let Err(e) = self.config.save(&config_path()) {
             w.toast(&format!("Could not save settings: {e}"));
@@ -461,7 +475,7 @@ impl Component for App {
 
         let (top, tabs, entry) = top_page(gallery.widget(), &search);
         let namespace_page = namespace_page(&namespace);
-        let (tag, tag_search) = tag_page(&tag_gallery);
+        let (tag, tag_search, tag_menu) = tag_page(&tag_gallery);
         let nav = adw::NavigationView::new();
         let toasts = adw::ToastOverlay::new();
         toasts.set_child(Some(&nav));
@@ -469,7 +483,17 @@ impl Component for App {
         let zoom = add_actions(&window, config.zoom, &sender);
         add_keys(&window, &nav, &top, &detail, &sender);
 
-        let model = App { config, lib, generation: 0, gallery, search, namespace, tag_gallery, detail };
+        let model = App {
+            config,
+            lib,
+            generation: 0,
+            gallery,
+            search,
+            namespace,
+            tag_gallery,
+            tag: String::new(),
+            detail,
+        };
         let (loading, empty) = (loading_page(), empty_page());
         let widgets = Widgets {
             nav,
@@ -480,6 +504,7 @@ impl Component for App {
             namespace: namespace_page,
             tag,
             tag_search,
+            tag_menu,
             loading,
             empty,
             zoom,
@@ -599,9 +624,7 @@ impl Component for App {
                 w.nav.push(&w.namespace);
             }
             Msg::ShowTag(tag) => {
-                self.tag_gallery.emit(GalleryMsg::Show(Some(tag.clone())));
-                w.tag_search.bar.set_search_mode(false);
-                w.tag.set_title(&tag);
+                self.show_tag(w, &tag);
                 // From the detail page, the tag's page takes its place
                 let visible = w.nav.visible_page();
                 if visible.as_ref() == Some(&w.top) || visible.as_ref() == Some(&w.namespace) {
@@ -638,6 +661,13 @@ impl Component for App {
                     0 => format!("{done} {}", ui::images(changed)),
                     n => format!("{done} {}; {} could not be changed", ui::images(changed), ui::images(n)),
                 });
+                // The tag's page follows its tag, once no image has the old one
+                if failed == 0 && old == self.tag && w.nav.visible_page().as_ref() == Some(&w.tag) {
+                    match new {
+                        Some(new) => self.show_tag(w, new.trim()),
+                        None => drop(w.nav.pop()),
+                    }
+                }
                 sender.input(Msg::TagsChanged);
             }
             Msg::TagsChanged => {

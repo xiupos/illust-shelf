@@ -108,6 +108,28 @@ impl Item {
     fn by_name(&self) -> (Option<&std::ffi::OsStr>, &Path) {
         (self.path.file_name(), &self.path)
     }
+
+    /// The set the item belongs to: its first tag that starts with `set:`
+    pub fn set(&self) -> Option<&str> {
+        self.meta.tags.iter().find(|t| t.starts_with(SET)).map(String::as_str)
+    }
+}
+
+// MARK: - Entries
+
+/// One tile of a gallery: an image, or the images of a set that the gallery lists
+#[derive(Clone, Debug, PartialEq)]
+pub struct Entry {
+    /// The set's tag, if the entry is a set's
+    pub set: Option<String>,
+    /// The images, in file name order for a set. The first is the cover
+    pub paths: Vec<PathBuf>,
+}
+
+impl Entry {
+    pub fn cover(&self) -> &Path {
+        &self.paths[0]
+    }
 }
 
 // MARK: - Tags
@@ -118,7 +140,7 @@ pub struct Tag {
     pub name: String,
     /// The number of items with the tag
     pub count: usize,
-    /// The first image of the tag's gallery
+    /// The cover of the first entry of the tag's gallery
     pub cover: PathBuf,
 }
 
@@ -265,24 +287,54 @@ impl Library {
     }
 
     /// A gallery: the items with `tag` (all if `None`) whose title, note, or tags contain `query`,
-    /// ignoring case. Newest first, except a `set:` tag's, which is in file name order
-    pub fn paths(&self, tag: Option<&str>, query: &str) -> Vec<PathBuf> {
+    /// ignoring case. Newest first, the images of a set as one entry where the newest of them
+    /// stands, in file name order. A `set:` tag's gallery is instead one image per entry, in file
+    /// name order
+    pub fn entries(&self, tag: Option<&str>, query: &str) -> Vec<Entry> {
         let query = query.trim().to_lowercase();
         let mut items: Vec<&Item> = self.items.iter().filter(|it| it.matches(tag, &query)).collect();
         if tag.is_some_and(|t| t.starts_with(SET)) {
             items.sort_by_key(|it| it.by_name());
+            return items.into_iter().map(|it| Entry { set: None, paths: vec![it.path.clone()] }).collect();
         }
-        items.into_iter().map(|it| it.path.clone()).collect()
+        let mut entries: Vec<(Option<&str>, Vec<&Item>)> = Vec::new();
+        let mut sets: HashMap<&str, usize> = HashMap::new();
+        for item in items {
+            match item.set() {
+                Some(set) => match sets.get(set) {
+                    Some(&i) => entries[i].1.push(item),
+                    None => {
+                        sets.insert(set, entries.len());
+                        entries.push((Some(set), vec![item]));
+                    }
+                },
+                None => entries.push((None, vec![item])),
+            }
+        }
+        let entry = |(set, mut items): (Option<&str>, Vec<&Item>)| {
+            items.sort_by_key(|it| it.by_name());
+            Entry { set: set.map(str::to_owned), paths: items.into_iter().map(|it| it.path.clone()).collect() }
+        };
+        entries.into_iter().map(entry).collect()
+    }
+
+    /// A gallery's images, in order: its entries' images. Previous / next on the image's page
+    /// goes through them
+    pub fn paths(&self, tag: Option<&str>, query: &str) -> Vec<PathBuf> {
+        self.entries(tag, query).into_iter().flat_map(|e| e.paths).collect()
     }
 
     /// The tags in use, most used first, then by name
     pub fn tags(&self) -> Vec<Tag> {
+        // The items are newest first, so a tag's first item is where its first entry stands.
+        // If that item is in a set, the cover is the set's first image by name that has the tag
         let mut tags: HashMap<&str, (usize, &Item)> = HashMap::new();
         for item in &self.items {
             for name in item.meta.tags.iter().collect::<HashSet<_>>() {
                 let (count, cover) = tags.entry(name).or_insert((0, item));
                 *count += 1;
-                if name.starts_with(SET) && item.by_name() < cover.by_name() {
+                let grouped = !name.starts_with(SET) && cover.set().is_some() && cover.set() == item.set();
+                if (name.starts_with(SET) || grouped) && item.by_name() < cover.by_name() {
                     *cover = item;
                 }
             }
@@ -791,8 +843,11 @@ mod tests {
         let lib = load(&dir);
         let paths = |v: &Value| strings(v).into_iter().map(PathBuf::from).collect::<Vec<_>>();
         for g in library["galleries"].as_array().unwrap() {
-            let found = lib.paths(g["tag"].as_str(), g["query"].as_str().unwrap());
-            assert_eq!(found, paths(&g["expect"]), "{g}");
+            let (tag, query) = (g["tag"].as_str(), g["query"].as_str().unwrap());
+            assert_eq!(lib.paths(tag, query), paths(&g["expect"]), "{g}");
+            let entries: Vec<_> = lib.entries(tag, query).into_iter().map(|e| e.paths).collect();
+            let expected: Vec<_> = g["entries"].as_array().unwrap().iter().map(paths).collect();
+            assert_eq!(entries, expected, "{g}");
         }
         let tags = lib.tags();
         let expected = library["tags"].as_array().unwrap().iter().map(|t| Tag {

@@ -78,10 +78,7 @@ impl RelmGridItem for Tile {
         tile.add_overlay(&gtk::Box::builder().css_classes(["shade"]).build());
         tile.add_overlay(&text);
         let name = widgets.name.clone();
-        ui::context_menu(&tile, move || {
-            let items = [("Rename Tag…", "win.rename-tag"), ("Remove Tag…", "win.remove-tag")];
-            ui::menu_of(&items, &name.borrow().to_variant())
-        });
+        ui::context_menu(&tile, move || ui::tag_menu(&name.borrow()));
         (tile, widgets)
     }
 

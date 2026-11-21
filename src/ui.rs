@@ -96,6 +96,11 @@ pub fn action_with<T: glib::variant::FromVariant + glib::variant::StaticVariantT
     map.add_action(&action);
 }
 
+/// A tag's menu: renaming and removing it, which the window does
+pub fn tag_menu(tag: &str) -> gio::Menu {
+    menu_of(&[("Rename Tag…", "win.rename-tag"), ("Remove Tag…", "win.remove-tag")], &tag.to_variant())
+}
+
 pub fn menu_button(menu: &gio::Menu) -> gtk::MenuButton {
     gtk::MenuButton::builder()
         .icon_name("open-menu-symbolic")
