@@ -7,7 +7,8 @@ A file-based illustration library for GNOME. Your images stay in an ordinary fol
 Choose a folder (Ctrl+O). Its subfolders and symlinks are included; png, jpg, webp, and gif are shown. The folder is not watched, so press Ctrl+R after changing it.
 
 - **Add images** with the + button, by dropping files, or with Ctrl+V. They are copied into the folder.
-- **Tags** with a namespace, like `creator:Name` or `set:Work`, are grouped by namespace in the Search tab, before anything is typed.
+- **Tags** with a namespace, like `creator:Name` or `set:Work`, are grouped by namespace in the Search tab, before anything is typed. A namespace's heading shows all its tags.
+- **Rename or remove a tag** by right-clicking it in the Search tab. Every image with it changes.
 - **Click an image** to edit its title, tags, source URLs, and note. Changes are saved at once.
 - **Move an image to the trash** with Delete, or by right-clicking its thumbnail. Its sidecar goes with it.
 
