@@ -84,7 +84,7 @@ impl RelmGridItem for Tile {
 
     fn bind(&mut self, widgets: &mut TileWidgets, tile: &mut gtk::Overlay) {
         *widgets.name.borrow_mut() = self.name.clone();
-        widgets.picture.set_filename(Some(&self.thumb));
+        ui::show_thumb(&widgets.picture, &self.thumb);
         widgets.label.set_label(&self.label);
         widgets.count.set_label(&self.count.to_string());
         tile.set_tooltip_text(Some(&self.name));

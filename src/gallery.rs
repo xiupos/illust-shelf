@@ -97,7 +97,7 @@ impl RelmGridItem for Thumb {
     }
 
     fn bind(&mut self, w: &mut ThumbWidgets, _: &mut gtk::Overlay) {
-        w.picture.set_filename(Some(&self.thumb));
+        ui::show_thumb(&w.picture, &self.thumb);
         w.badge.set_visible(self.count > 1);
         w.badge.set_label(&self.count.to_string());
         *w.cover.borrow_mut() = self.cover.clone();

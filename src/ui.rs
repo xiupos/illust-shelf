@@ -4,6 +4,7 @@ use crate::library::Library;
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -275,6 +276,52 @@ pub fn images(n: usize) -> String {
 }
 
 // MARK: - Thumbnails
+
+/// The textures of the thumbnails decoded last. Scrolling binds an item to a tile again and again
+/// as GTK reuses tiles; each would decode the file anew otherwise
+#[derive(Default)]
+struct Textures {
+    textures: HashMap<PathBuf, (gdk::Texture, u64)>,
+    /// Counts the uses, to tell the textures used last
+    clock: u64,
+}
+
+thread_local! {
+    static TEXTURES: RefCell<Textures> = RefCell::default();
+}
+
+/// How many textures are kept. The galleries' tiles hold about 500 of them anyway
+const TEXTURES_KEPT: usize = 600;
+
+/// Shows the thumbnail in `picture`
+pub fn show_thumb(picture: &gtk::Picture, thumb: &Path) {
+    picture.set_paintable(thumb_texture(thumb).as_ref());
+}
+
+fn thumb_texture(thumb: &Path) -> Option<gdk::Texture> {
+    TEXTURES.with_borrow_mut(|t| {
+        t.clock += 1;
+        if let Some((texture, used)) = t.textures.get_mut(thumb) {
+            *used = t.clock;
+            return Some(texture.clone());
+        }
+        let texture = gdk::Texture::from_filename(thumb).ok()?;
+        // The half used longest ago goes
+        if t.textures.len() >= TEXTURES_KEPT {
+            let mut used: Vec<u64> = t.textures.values().map(|(_, used)| *used).collect();
+            used.sort_unstable();
+            let since = used[used.len() / 2];
+            t.textures.retain(|_, (_, used)| *used >= since);
+        }
+        t.textures.insert(thumb.to_owned(), (texture.clone(), t.clock));
+        Some(texture)
+    })
+}
+
+/// Drops the textures kept, after a load that may have remade the thumbnails
+pub fn forget_textures() {
+    TEXTURES.with_borrow_mut(|t| t.textures.clear());
+}
 
 /// A square thumbnail that fills its tile
 pub fn thumbnail() -> gtk::Picture {

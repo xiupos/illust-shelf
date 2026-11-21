@@ -713,6 +713,7 @@ impl Component for App {
                 }
                 let empty = lib.is_empty();
                 *self.lib.borrow_mut() = lib;
+                ui::forget_textures();
                 self.gallery.emit(GalleryMsg::Show(None));
                 self.search.emit(SearchMsg::Refresh);
                 w.entry.set_text("");
