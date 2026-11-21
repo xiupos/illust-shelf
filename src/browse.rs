@@ -373,6 +373,7 @@ impl Component for Search {
         let (found, found_row) = shelf(None, &sender);
         let results = gtk::Box::new(gtk::Orientation::Vertical, 0);
         results.append(&found_row);
+        gallery.widget().set_vexpand(true);
         results.append(gallery.widget());
         stack.add_named(&results, Some("results"));
         // The tiles' menus
