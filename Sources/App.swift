@@ -38,6 +38,8 @@ final class Shelf {
     /// The tag being renamed, and its new name, in an alert
     var renaming: String?
     var newName = ""
+    /// The tag to remove, once the user confirms
+    var removingTag: String?
 
     private var started = 0
     /// Names the folder of thumbnails, which is made new for each chosen folder
@@ -174,9 +176,18 @@ final class Shelf {
 
     /// Renames the tag in every image that has it. A name in use already merges the two
     func rename(_ old: String, to new: String) {
-        let (_, failed) = library.renameTag(old, new, now: timestamp())
+        retagged(library.renameTag(old, new, now: timestamp()))
+    }
+
+    /// Takes the tag off every image that has it. The images stay
+    func removeTag(_ tag: String) {
+        retagged(library.removeTag(tag, now: timestamp()))
+    }
+
+    /// Shows the tags again, and the images that could not be changed, if any
+    private func retagged(_ result: (changed: Int, failed: Int)) {
         tags = library.tags()
-        switch failed {
+        switch result.failed {
         case 0: break
         case 1: error = "An image could not be changed."
         case let count: error = "\(count) images could not be changed."
@@ -275,6 +286,16 @@ struct RootView: View {
             .disabled(shelf.newName.trimmed.isEmpty || shelf.newName.trimmed == shelf.renaming)
         } message: {
             Text("Every image with it is changed. A name in use already merges the two.")
+        }
+        .confirmationDialog("Remove “\(shelf.removingTag ?? "")”?",
+                            isPresented: Binding { shelf.removingTag != nil } set: { if !$0 { shelf.removingTag = nil } },
+                            titleVisibility: .visible) {
+            Button("Remove Tag", role: .destructive) {
+                if let tag = shelf.removingTag { shelf.removeTag(tag) }
+            }
+        } message: {
+            let count = shelf.tags.first { $0.name == shelf.removingTag }?.count ?? 0
+            Text("It is taken off \(count) \(count == 1 ? "image" : "images"), which stay.")
         }
         .alert("Error", isPresented: Binding { shelf.error != nil } set: { if !$0 { shelf.error = nil } }) {
             Button("OK") {}

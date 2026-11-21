@@ -248,6 +248,7 @@ struct TagCard: View {
         .buttonStyle(.plain)
         .contextMenu {
             Button("Rename Tag…", systemImage: "pencil") { shelf.askRename(tag.name) }
+            Button("Remove Tag…", systemImage: "tag.slash", role: .destructive) { shelf.removingTag = tag.name }
         }
     }
 }

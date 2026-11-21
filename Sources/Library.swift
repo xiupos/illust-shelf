@@ -317,13 +317,24 @@ struct Library {
         items[i].meta = meta
     }
 
-    /// Renames a tag in every image that has it, each read again first (`renamed`). Returns the
-    /// number of images changed, and of those that could not be, such as read-only ones
+    /// Renames a tag in every image that has it (`renamed`). Returns the number of images changed,
+    /// and of those that could not be, such as read-only ones
     mutating func renameTag(_ old: String, _ new: String, now: String) -> (changed: Int, failed: Int) {
+        retag(old, now: now) { renamed($0, old, new) }
+    }
+
+    /// Takes a tag off every image that has it. Returns as `renameTag`
+    mutating func removeTag(_ tag: String, now: String) -> (changed: Int, failed: Int) {
+        retag(tag, now: now) { $0.filter { $0 != tag } }
+    }
+
+    /// Gives every image with `tag` the tags `change` makes of its own, each read again first.
+    /// `change` gives nil to leave an image as it is
+    private mutating func retag(_ tag: String, now: String, _ change: ([String]) -> [String]?) -> (changed: Int, failed: Int) {
         var result = (changed: 0, failed: 0)
-        for id in items.filter({ $0.meta.tags.contains(old) }).map(\.id) {
+        for id in items.filter({ $0.meta.tags.contains(tag) }).map(\.id) {
             refresh(id)
-            guard var meta = get(id)?.meta, let tags = renamed(meta.tags, old, new) else { continue }
+            guard var meta = get(id)?.meta, meta.tags.contains(tag), let tags = change(meta.tags) else { continue }
             meta.tags = tags
             if (try? save(id, meta, now: now)) != nil {
                 result.changed += 1
@@ -909,6 +920,9 @@ enum Tests {
         let tags = lib.tags().map { "\($0.name) \($0.count)" }
         check(tags == ["dog 3", "cat 1", "x 1"], "tags after renaming: \(tags)")
         check(lib.renameTag("missing", "y", now: "") == (0, 0), "renaming a missing tag")
+        check(lib.removeTag("dog", now: "") == (3, 0), "removing a tag")
+        check(json("a.png") == (try? JSON(parsing: Data(#"{"v": 1, "title": "a", "tags": ["x"]}"#.utf8))), "removed from a")
+        check(json("b.png") == (try? JSON(parsing: Data(#"{"v": 1}"#.utf8))), "removed from b")
     }
 
     static func adding() {
