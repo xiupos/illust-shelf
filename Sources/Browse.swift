@@ -195,12 +195,41 @@ struct NamespacePage: View {
 struct TagPage: View {
     let tag: String
     @State private var query = ""
+    @Environment(Shelf.self) private var shelf
+    @Environment(Router.self) private var router
 
     var body: some View {
         Gallery(tag: tag, query: query)
             .navigationTitle(tag)
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, placement: .navigationBarDrawer)
+            .toolbar {
+                Menu("More", systemImage: "ellipsis") { TagActions(tag: tag) }
+            }
+            .onChange(of: shelf.retagged) { _, retagged in
+                if let retagged, retagged.old == tag { follow(retagged.new) }
+            }
+    }
+
+    /// Goes to the tag's new name, or back if it was removed
+    private func follow(_ new: String?) {
+        guard let i = router.path.lastIndex(of: .tag(tag)) else { return }
+        if let new {
+            router.path[i] = .tag(new)
+        } else {
+            router.path.removeSubrange(i...)
+        }
+    }
+}
+
+/// What can be done to a tag, in its card's context menu and its page's menu
+struct TagActions: View {
+    let tag: String
+    @Environment(Shelf.self) private var shelf
+
+    var body: some View {
+        Button("Rename Tag…", systemImage: "pencil") { shelf.askRename(tag) }
+        Button("Remove Tag…", systemImage: "tag.slash", role: .destructive) { shelf.removingTag = tag }
     }
 }
 
@@ -229,7 +258,6 @@ struct TagCard: View {
     let tag: Tag
     /// With the namespace, where tags of several are shown together
     var fullName = false
-    @Environment(Shelf.self) private var shelf
 
     var body: some View {
         NavigationLink(value: Route.tag(tag.name)) {
@@ -246,9 +274,6 @@ struct TagCard: View {
             }
         }
         .buttonStyle(.plain)
-        .contextMenu {
-            Button("Rename Tag…", systemImage: "pencil") { shelf.askRename(tag.name) }
-            Button("Remove Tag…", systemImage: "tag.slash", role: .destructive) { shelf.removingTag = tag.name }
-        }
+        .contextMenu { TagActions(tag: tag.name) }
     }
 }

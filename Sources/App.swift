@@ -40,6 +40,8 @@ final class Shelf {
     var newName = ""
     /// The tag to remove, once the user confirms
     var removingTag: String?
+    /// The last tag renamed or removed on every image, which the tag's pages follow
+    private(set) var retagged: Retagged?
 
     private var started = 0
     /// Names the folder of thumbnails, which is made new for each chosen folder
@@ -176,19 +178,19 @@ final class Shelf {
 
     /// Renames the tag in every image that has it. A name in use already merges the two
     func rename(_ old: String, to new: String) {
-        retagged(library.renameTag(old, new, now: timestamp()))
+        retagged(library.renameTag(old, new, now: timestamp()), old, new.trimmed)
     }
 
     /// Takes the tag off every image that has it. The images stay
     func removeTag(_ tag: String) {
-        retagged(library.removeTag(tag, now: timestamp()))
+        retagged(library.removeTag(tag, now: timestamp()), tag, nil)
     }
 
     /// Shows the tags again, and the images that could not be changed, if any
-    private func retagged(_ result: (changed: Int, failed: Int)) {
+    private func retagged(_ result: (changed: Int, failed: Int), _ old: String, _ new: String?) {
         tags = library.tags()
         switch result.failed {
-        case 0: break
+        case 0: retagged = Retagged(old: old, new: new)
         case 1: error = "An image could not be changed."
         case let count: error = "\(count) images could not be changed."
         }
@@ -303,6 +305,13 @@ struct RootView: View {
             Text(shelf.error ?? "")
         }
     }
+}
+
+/// A tag renamed (to `new`) or removed (`new` is nil). Each is a new value, even if the same again
+struct Retagged: Equatable {
+    let old: String
+    let new: String?
+    let id = UUID()
 }
 
 // MARK: - Navigation
