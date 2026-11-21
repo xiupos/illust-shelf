@@ -60,6 +60,7 @@ A tag is a string. The part before its first `:`, if any, is its **namespace**: 
 - **Sections (cases).** Tags are grouped by namespace, in the order of each namespace's most used tag, with the tags without one last. Inside a section, tags keep their order and are shown without the namespace. The heading is the namespace, capitalized.
 - **Search (cases).** The text is trimmed. A tag matches if its name contains the text, ignoring case. Choosing a section's heading searches for `<namespace>:`.
 - **Suggestions (cases).** While the user types a new tag for an image, the app offers the tags in use that contain the trimmed text, ignoring case, and are not on the image yet: the first 5, those that start with the text before the others, and most used first within each. Nothing is offered for an empty text.
+- **Renaming (cases).** A tag in use can be renamed, from where the tags are shown. The new name is trimmed; a blank one, or the old name, changes nothing. Each image with the tag gets the new name in its place. An image that already has the new name keeps it once, where it came first: renaming to a name in use merges the two tags. Read-only images are left as they are; the app says how many could not be changed. Each sidecar is read again before it is changed.
 - **Adding** a tag or a URL trims it, and does nothing if it is empty or already on the image.
 - The app must not change a field's text while the user types in it, since that breaks input methods. Suggestions are chosen, not completed into the field.
 
@@ -109,4 +110,5 @@ Thumbnails (the reference makes 512 px center-cropped JPEGs while loading; on de
   - `tags`: the tags in use.
   - `sections`: the namespaces and the tags of each.
   - `tag_searches`: the names of the tags found.
+- `renames`: an image's tags after renaming `old` to `new`, or `null` if the image does not change.
 - `suggestions`: with `known` as the tags in use, the tags offered for `text` on an image that has the tags `attached`.

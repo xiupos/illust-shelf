@@ -45,6 +45,40 @@ pub fn action(map: &impl IsA<gio::ActionMap>, name: &str, f: impl Fn() + 'static
     action
 }
 
+/// Opens a menu made by `model` on a right click or a long press, where it was
+pub fn context_menu(widget: &impl IsA<gtk::Widget>, model: impl Fn() -> gio::Menu + 'static) {
+    let model = Rc::new(model);
+    let popup = move |widget: &gtk::Widget, x: f64, y: f64| {
+        let popover = gtk::PopoverMenu::from_model(Some(&model()));
+        popover.set_parent(widget);
+        popover.set_has_arrow(false);
+        popover.set_halign(gtk::Align::Start);
+        popover.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+        popover.connect_closed(|p| {
+            // After the chosen item's action, which needs the popover in the tree
+            let p = p.clone();
+            glib::idle_add_local_once(move || p.unparent());
+        });
+        popover.popup();
+    };
+    let click = gtk::GestureClick::builder().button(gdk::BUTTON_SECONDARY).build();
+    let p = popup.clone();
+    click.connect_pressed(move |g, _, x, y| g.widget().iter().for_each(|w| p(w, x, y)));
+    widget.add_controller(click);
+    let press = gtk::GestureLongPress::builder().touch_only(true).build();
+    press.connect_pressed(move |g, x, y| g.widget().iter().for_each(|w| popup(w, x, y)));
+    widget.add_controller(press);
+}
+
+/// A menu of one item, whose action gets `target`
+pub fn menu_of(label: &str, action: &str, target: &glib::Variant) -> gio::Menu {
+    let item = gio::MenuItem::new(Some(label), None);
+    item.set_action_and_target_value(Some(action), Some(target));
+    let menu = gio::Menu::new();
+    menu.append_item(&item);
+    menu
+}
+
 pub fn menu_button(menu: &gio::Menu) -> gtk::MenuButton {
     gtk::MenuButton::builder()
         .icon_name("open-menu-symbolic")

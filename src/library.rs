@@ -175,6 +175,23 @@ pub fn suggest(known: &[String], attached: &[String], text: &str) -> Vec<String>
     starts.into_iter().chain(rest).take(SUGGESTIONS).cloned().collect()
 }
 
+/// An image's tags with `old` renamed to `new`, trimmed; a tag it then has twice is kept where it
+/// came first. `None` if that changes nothing: the image does not have `old`, or `new` is blank or
+/// `old`
+pub fn renamed(tags: &[String], old: &str, new: &str) -> Option<Vec<String>> {
+    let new = new.trim();
+    if new.is_empty() || new == old || !tags.iter().any(|t| t == old) {
+        return None;
+    }
+    let mut out: Vec<String> = Vec::new();
+    for tag in tags.iter().map(|t| if t == old { new } else { t }) {
+        if !out.iter().any(|t| t == tag) {
+            out.push(tag.to_owned());
+        }
+    }
+    Some(out)
+}
+
 /// Adds `value`, trimmed, to an image's tags or URLs. false if it is empty or already there
 pub fn push_unique(list: &mut Vec<String>, value: &str) -> bool {
     let value = value.trim();
@@ -300,6 +317,29 @@ impl Library {
             true => Ok(()),
             false => write(item, &sidecar, item.meta.clone(), now),
         }
+    }
+
+    /// Renames a tag in every image that has it, each read again first (`renamed`). Returns the
+    /// number of images changed, and of those that could not be, such as read-only ones
+    pub fn rename_tag(&mut self, old: &str, new: &str, now: &str) -> (usize, usize) {
+        let paths: Vec<PathBuf> = self
+            .items
+            .iter()
+            .filter(|it| it.meta.tags.iter().any(|t| t == old))
+            .map(|it| it.path.clone())
+            .collect();
+        let (mut changed, mut failed) = (0, 0);
+        for path in paths {
+            self.refresh(&path);
+            let Some(item) = self.get(&path) else { continue };
+            let Some(tags) = renamed(&item.meta.tags, old, new) else { continue };
+            let meta = Meta { tags, ..item.meta.clone() };
+            match self.save(&path, meta, now) {
+                Ok(()) => changed += 1,
+                Err(_) => failed += 1,
+            }
+        }
+        (changed, failed)
     }
 
     /// Re-reads the item's sidecar
@@ -583,6 +623,34 @@ mod tests {
         assert!(lib.get(Path::new("b.png")).is_none() && lib.get(Path::new("c.png")).is_some());
     }
 
+    /// What the cases do not say: which images are written, read-only ones, and reading again
+    #[test]
+    fn renames_tags() {
+        let dir = tmpdir("rename");
+        let sidecars = [
+            ("a.png", r#"{"v": 1, "title": "a", "tags": ["cat", "x"]}"#),
+            ("b.png", r#"{"v": 1, "tags": ["dog"]}"#),
+            ("c.png", r#"{"v": 2, "tags": ["cat"]}"#),
+            ("d.png", r#"{"v": 1, "tags": ["cat"]}"#),
+        ];
+        for (name, text) in sidecars {
+            png(&dir.join(name));
+            write_sidecar(&dir.join(name), text);
+        }
+        let mut lib = load(&dir);
+        // Changed elsewhere since it was read
+        write_sidecar(&dir.join("d.png"), r#"{"v": 1, "title": "new", "tags": ["cat"]}"#);
+        let before = read(&dir.join("b.png"));
+        assert_eq!(lib.rename_tag("cat", "dog", NOW), (2, 1));
+        assert_eq!(json(&dir.join("a.png")), json!({"v": 1, "title": "a", "tags": ["dog", "x"]}));
+        assert_eq!(json(&dir.join("d.png")), json!({"v": 1, "title": "new", "tags": ["dog"]}));
+        assert_eq!(read(&dir.join("b.png")), before);
+        assert_eq!(json(&dir.join("c.png")), json!({"v": 2, "tags": ["cat"]}));
+        let names: Vec<_> = lib.tags().into_iter().map(|t| (t.name, t.count)).collect();
+        assert_eq!(names, [("dog".into(), 3), ("cat".into(), 1), ("x".into(), 1)]);
+        assert_eq!(lib.rename_tag("missing", "y", NOW), (0, 0));
+    }
+
     #[test]
     fn turns_images_upright() {
         let dir = tmpdir("orientation");
@@ -728,6 +796,13 @@ mod tests {
                 strings(&s["expect"]),
                 "{s}"
             );
+        }
+
+        for r in cases["renames"].as_array().unwrap() {
+            let (old, new) = (r["old"].as_str().unwrap(), r["new"].as_str().unwrap());
+            let found = renamed(&strings(&r["tags"]), old, new);
+            let expect = (!r["expect"].is_null()).then(|| strings(&r["expect"]));
+            assert_eq!(found, expect, "{r}");
         }
 
         let known = strings(&cases["suggestions"]["known"]);

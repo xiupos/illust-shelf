@@ -434,6 +434,7 @@ impl Component for App {
         let search = Search::builder().launch(lib.clone()).forward(input, move |output| match output {
             SearchOutput::ShowTag(tag) => Msg::ShowTag(tag),
             SearchOutput::Search(query) => Msg::Search(query),
+            SearchOutput::Toast(text) => Msg::Toast(text),
             SearchOutput::Gallery(output) => gallery_msg(output),
         });
 

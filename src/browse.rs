@@ -4,8 +4,8 @@
 
 use crate::library::{self, Tag};
 use crate::ui::{self, Lib};
-use gtk::prelude::*;
-use gtk::{gdk, gio, glib};
+use adw::prelude::*;
+use gtk::{gio, glib};
 use relm4::prelude::*;
 use relm4::typed_view::grid::{RelmGridItem, TypedGridView};
 use std::cell::RefCell;
@@ -69,33 +69,11 @@ impl RelmGridItem for Thumb {
     fn setup(_: &gtk::ListItem) -> (gtk::Picture, Self::Widgets) {
         let picture = ui::thumbnail();
         let path = Rc::<RefCell<PathBuf>>::default();
-        // A menu on a right click or a long press
-        let menu = |picture: &gtk::Picture, path: &Rc<RefCell<PathBuf>>, x: f64, y: f64| {
-            let model = gio::Menu::new();
-            let item = gio::MenuItem::new(Some("Move to Trash"), None);
-            let bytes = path.borrow().as_os_str().as_bytes().to_vec();
-            item.set_action_and_target_value(Some("gallery.trash"), Some(&bytes.to_variant()));
-            model.append_item(&item);
-            let popover = gtk::PopoverMenu::from_model(Some(&model));
-            popover.set_parent(picture);
-            popover.set_has_arrow(false);
-            popover.set_halign(gtk::Align::Start);
-            popover.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
-            popover.connect_closed(|p| {
-                // After the chosen item's action, which needs the popover in the tree
-                let p = p.clone();
-                glib::idle_add_local_once(move || p.unparent());
-            });
-            popover.popup();
-        };
-        let click = gtk::GestureClick::builder().button(gdk::BUTTON_SECONDARY).build();
-        let (p, w) = (path.clone(), picture.downgrade());
-        click.connect_pressed(move |_, _, x, y| w.upgrade().iter().for_each(|w| menu(w, &p, x, y)));
-        picture.add_controller(click);
-        let press = gtk::GestureLongPress::builder().touch_only(true).build();
-        let (p, w) = (path.clone(), picture.downgrade());
-        press.connect_pressed(move |_, x, y| w.upgrade().iter().for_each(|w| menu(w, &p, x, y)));
-        picture.add_controller(press);
+        let p = path.clone();
+        ui::context_menu(&picture, move || {
+            let bytes = p.borrow().as_os_str().as_bytes().to_vec();
+            ui::menu_of("Move to Trash", "gallery.trash", &bytes.to_variant())
+        });
         (picture, path)
     }
 
@@ -226,6 +204,10 @@ pub enum SearchMsg {
     Removed(PathBuf),
     /// A tile of a section, or of the tags found
     Activated(Option<usize>, u32),
+    /// Asks for a new name for the tag
+    Rename(String),
+    /// Renames the tag in every image that has it
+    Renamed(String, String),
 }
 
 #[derive(Debug)]
@@ -234,6 +216,7 @@ pub enum SearchOutput {
     ShowTag(String),
     /// Searches for the text
     Search(String),
+    Toast(String),
     Gallery(GalleryOutput),
 }
 
@@ -247,6 +230,8 @@ struct Tile {
 }
 
 struct TileWidgets {
+    /// The tag shown, for the menu
+    name: Rc<RefCell<String>>,
     picture: gtk::Picture,
     label: gtk::Label,
     count: gtk::Label,
@@ -279,7 +264,12 @@ impl RelmGridItem for Tile {
                 .css_classes([class])
                 .build()
         };
-        let widgets = TileWidgets { picture: ui::thumbnail(), label: label("tag"), count: label("count") };
+        let widgets = TileWidgets {
+            name: Rc::default(),
+            picture: ui::thumbnail(),
+            label: label("tag"),
+            count: label("count"),
+        };
         let text = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .valign(gtk::Align::End)
@@ -292,10 +282,15 @@ impl RelmGridItem for Tile {
         let tile = gtk::Overlay::builder().child(&widgets.picture).css_classes(["tag-tile"]).build();
         tile.add_overlay(&gtk::Box::builder().css_classes(["shade"]).build());
         tile.add_overlay(&text);
+        let name = widgets.name.clone();
+        ui::context_menu(&tile, move || {
+            ui::menu_of("Rename Tag…", "search.rename", &name.borrow().to_variant())
+        });
         (tile, widgets)
     }
 
     fn bind(&mut self, widgets: &mut TileWidgets, tile: &mut gtk::Overlay) {
+        *widgets.name.borrow_mut() = self.name.clone();
         widgets.picture.set_filename(Some(&self.thumb));
         widgets.label.set_label(&self.label);
         widgets.count.set_label(&self.count.to_string());
@@ -380,6 +375,17 @@ impl Component for Search {
         results.append(&found_row);
         results.append(gallery.widget());
         stack.add_named(&results, Some("results"));
+        // The tiles' menus
+        let actions = gio::SimpleActionGroup::new();
+        let rename = gio::SimpleAction::new("rename", Some(glib::VariantTy::STRING));
+        let s = sender.clone();
+        rename.connect_activate(move |_, tag| {
+            if let Some(tag) = tag.and_then(|t| t.get::<String>()) {
+                s.input(SearchMsg::Rename(tag));
+            }
+        });
+        actions.add_action(&rename);
+        stack.insert_action_group("search", Some(&actions));
         let model = Search {
             lib,
             tags: Vec::new(),
@@ -399,7 +405,7 @@ impl Component for Search {
         w: &mut SearchWidgets,
         msg: SearchMsg,
         sender: ComponentSender<Self>,
-        _: &gtk::Stack,
+        root: &gtk::Stack,
     ) {
         match msg {
             SearchMsg::Refresh => {
@@ -432,8 +438,49 @@ impl Component for Search {
                     sender.output(SearchOutput::ShowTag(tag.name.clone())).unwrap();
                 }
             }
+            SearchMsg::Rename(tag) => ask_rename(root, tag, &sender),
+            SearchMsg::Renamed(old, new) => {
+                let (changed, failed) = self.lib.borrow_mut().rename_tag(&old, &new, &ui::now());
+                let images = |n: usize| format!("{n} image{}", if n == 1 { "" } else { "s" });
+                let text = match failed {
+                    0 => format!("Renamed in {}", images(changed)),
+                    n => format!("Renamed in {}; {} could not be changed", images(changed), images(n)),
+                };
+                sender.output(SearchOutput::Toast(text)).unwrap();
+                sender.input(SearchMsg::Refresh);
+            }
         }
     }
+}
+
+/// Asks for a new name for the tag, then renames it. The name can be chosen only when it is new
+fn ask_rename(parent: &gtk::Stack, tag: String, sender: &ComponentSender<Search>) {
+    let field = gtk::Entry::builder().text(&tag).activates_default(true).build();
+    // Focused when shown: opened from a menu, which gives the focus back as it closes
+    field.connect_map(|f| {
+        f.grab_focus();
+    });
+    let dialog = adw::AlertDialog::builder()
+        .heading("Rename Tag")
+        .body("Every image with it is changed. A name in use already merges the two.")
+        .extra_child(&field)
+        .build();
+    dialog.add_responses(&[("cancel", "_Cancel"), ("rename", "_Rename")]);
+    dialog.set_response_appearance("rename", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("rename"));
+    dialog.set_close_response("cancel");
+    dialog.set_response_enabled("rename", false);
+    let (d, old) = (dialog.downgrade(), tag.clone());
+    field.connect_changed(move |f| {
+        let new = f.text();
+        let new = new.trim();
+        d.upgrade().iter().for_each(|d| d.set_response_enabled("rename", !new.is_empty() && new != old));
+    });
+    let (f, s) = (field.clone(), sender.clone());
+    dialog.connect_response(Some("rename"), move |_, _| {
+        s.input(SearchMsg::Renamed(tag.clone(), f.text().into()))
+    });
+    dialog.present(Some(parent));
 }
 
 impl Search {
