@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
-  <path d="M3 1a1 1 0 0 0-1 1v10h6V2a1 1 0 0 0-1-1zm1 2h2v7H4z" fill="#222222" fill-rule="evenodd"/>
-  <path d="M10 5a1 1 0 0 0-1 1v6h6V6a1 1 0 0 0-1-1zm1 2h2v3h-2z" fill="#222222" fill-rule="evenodd"/>
-  <rect x="1" y="13" width="14" height="2" rx="1" fill="#222222"/>
+  <!-- a frame with a sparkle, open at the corner where the tag hangs -->
+  <path d="M2.5 1h7A1.5 1.5 0 0 1 11 2.5V6H9.5V2.5h-7v10h6V14h-6A1.5 1.5 0 0 1 1 12.5v-10A1.5 1.5 0 0 1 2.5 1z" fill="#222222"/>
+  <path d="M6 4.5q0 2.5 2.5 2.5Q6 7 6 9.5 6 7 3.5 7 6 7 6 4.5z" fill="#222222"/>
+  <path d="M12.5 7.5l2.5 2.5v4a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-4zm0 1.75a.75.75 0 1 0 0 1.5.75.75 0 1 0 0-1.5z" fill="#222222" fill-rule="evenodd"/>
 </svg>
