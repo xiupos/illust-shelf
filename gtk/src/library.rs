@@ -774,7 +774,7 @@ mod tests {
     /// The cases every implementation shares: see spec/SPEC.md
     #[test]
     fn spec_cases() {
-        let cases: Value = serde_json::from_str(include_str!("../spec/cases.json")).unwrap();
+        let cases: Value = serde_json::from_str(include_str!("../../spec/cases.json")).unwrap();
         let now = cases["now"].as_str().unwrap();
         let strings = |v: &Value| -> Vec<String> { serde_json::from_value(v.clone()).unwrap() };
 
