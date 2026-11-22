@@ -1,4 +1,6 @@
-# Implementation Notes
+# Implementation Notes: GNOME
+
+The GNOME app. What all the apps share is in `../CLAUDE.md` and `../spec/`. Commands below run from this folder.
 
 What the code does not say by itself: the reasons behind decisions, pitfalls, and how to test the UI.
 
@@ -14,14 +16,14 @@ The UI is built with [Relm4](https://relm4.org) components, which talk through m
 | `src/detail.rs` | `Detail`: one image and the pane that edits its sidecar |
 | `src/ui.rs`, `src/style.css` | Shared widgets, and the CSS |
 | `src/library.rs` | The images of a folder and their sidecars: scanning, thumbnails, filtering, saving, importing, and the rules for tags (sections, search, suggestions). No GTK. Has the tests |
-| `spec/` | `SPEC.md`: the behaviour shared with the apps for other platforms. `cases.json`: test cases for it, in no particular language, which `cargo test` runs |
+| `../spec/` | `SPEC.md`: the behaviour shared with the apps for other platforms. `cases.json`: test cases for it, in no particular language, which `cargo test` runs |
 | `data/`, `meson.build` | The icons, the desktop entry, and the AppStream metadata. Meson installs them, and has cargo build the app |
 
 Crates are renamed: `gtk` is gtk4 and `adw` is libadwaita, at the versions relm4 uses. Check with `cargo test`, `cargo clippy --all-targets`, and `cargo fmt`.
 
 ## Library
 
-- **Shared behaviour** belongs in `library.rs`, with a test, and in `spec/SPEC.md` (with cases in `spec/cases.json` where it has them). Other platforms have nothing else to go by. The components only show state and pass on what the user does.
+- **Shared behaviour** belongs in `library.rs`, with a test, and in the spec (`../CLAUDE.md`). The components only show state and pass on what the user does.
 - Rules already in SPEC.md (IDs, sidecars, saving, order) are not repeated here. Sidecars are read into `Meta`; unknown keys go to `extra`. `added`'s time comes from the caller, which keeps the library free of glib.
 - **Scanning** (`walkdir`) follows symlinks; files are deduplicated by canonical path.
 - **Thumbnails**: named by a UUIDv5 of the image's ID, in a cache folder per library named by a UUIDv5 of its path (`main.rs`), remade when older than the image. Images that fail to decode are left out. `decode` turns images upright by their EXIF orientation, for thumbnails and the detail page; a thumbnail is turned after it is cropped, which costs less and gives the same square.

@@ -1,6 +1,6 @@
-# illust-shelf-gtk
+# Illust Shelf for GNOME
 
-A file-based illustration library for GNOME. Your images stay in an ordinary folder, and their titles, tags, source URLs, and notes in a JSON file next to each one (`foo.png.json` for `foo.png`), in the [illust-sidecar](https://github.com/xiupos/illust-sidecar) format. There is no database: any program can read the folder, any sync can carry it, and [illust-shelf-ios](https://github.com/xiupos/illust-shelf-ios) opens the same one.
+The GNOME app of [Illust Shelf](..), a file-based illustration library.
 
 ## Usage
 
@@ -30,7 +30,7 @@ Settings are in `~/.config/net.xiupos.IllustShelf.Gtk/`, thumbnails in `~/.cache
 
 ## Building
 
-Needs Rust (edition 2024), GTK 4.12+, and libadwaita 1.6+.
+From this folder. Needs Rust (edition 2024), GTK 4.12+, and libadwaita 1.6+.
 
 ```bash
 # Arch
@@ -54,14 +54,3 @@ meson setup build --prefix ~/.local && meson install -C build
 ```
 
 `ninja -C build uninstall` removes it again, as long as the `build` folder is kept.
-
-## See also
-
-- [illust-shelf-ios](https://github.com/xiupos/illust-shelf-ios): Illust Shelf for iPhone and iPad
-- [illust-sidecar](https://github.com/xiupos/illust-sidecar): the metadata format
-
-[spec/SPEC.md](spec/SPEC.md) describes the behaviour these apps share, with test cases in [spec/cases.json](spec/cases.json).
-
-## License
-
-[MIT](LICENSE)

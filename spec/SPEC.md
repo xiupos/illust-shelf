@@ -1,6 +1,6 @@
 # Illust Shelf: Shared Behaviour
 
-What every Illust Shelf app does, whatever its platform. The reference implementation is `src/library.rs`. Rules marked **(cases)** have test cases in [`cases.json`](cases.json); see [Test cases](#test-cases). Anything not said here is up to the implementation.
+What every Illust Shelf app does, whatever its platform. The reference implementation is [`gtk/src/library.rs`](../gtk/src/library.rs). Rules marked **(cases)** have test cases in [`cases.json`](cases.json); see [Test cases](#test-cases). Anything not said here is up to the implementation.
 
 ## Library
 
@@ -101,7 +101,7 @@ Thumbnails (the reference makes 512 px center-cropped JPEGs while loading; on de
 
 ## Test cases
 
-`cases.json` is independent of any language. `src/library.rs` (`spec_cases`) shows how to run it.
+`cases.json` is independent of any language. [`gtk/src/library.rs`](../gtk/src/library.rs) (`spec_cases`) and [`ios/Sources/Library.swift`](../ios/Sources/Library.swift) (`specCases`) show how to run it.
 
 - `now`: the time to use for `added`.
 - `sidecars`: each case is a folder with one image.
