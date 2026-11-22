@@ -19,7 +19,7 @@ let package = Package(
             bundleIdentifier: "net.xiupos.illustshelf",
             teamIdentifier: "YL679VBY6X",
             displayVersion: "0.1",
-            bundleVersion: "13",
+            bundleVersion: "14",
             appIcon: .asset("AppIcon"),
             accentColor: .presetColor(.blue),
             supportedDeviceFamilies: [
