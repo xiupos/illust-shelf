@@ -766,8 +766,8 @@ private struct JSONParser {
 // MARK: - Tests
 
 // Linux only: the app never builds this. Run with
-//   swiftc -parse-as-library Sources/Library.swift -o /tmp/illust-shelf-spec && /tmp/illust-shelf-spec
-// It runs spec/cases.json of this project, or the file whose path it is given
+//   swiftc -parse-as-library ios/Sources/Library.swift -o /tmp/illust-shelf-spec && /tmp/illust-shelf-spec
+// It runs spec/cases.json at the top of the repository, or the file whose path it is given
 #if os(Linux)
 @main
 enum Tests {
@@ -801,8 +801,7 @@ enum Tests {
 
     static func main() throws {
         let path = CommandLine.arguments.dropFirst().first
-            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-                .appendingPathComponent("spec/cases.json").path
+            ?? URL(fileURLWithPath: "../../spec/cases.json", relativeTo: URL(fileURLWithPath: #filePath)).path
         let cases = try JSON(parsing: Data(contentsOf: URL(fileURLWithPath: path)))
         specCases(cases)
         jsonRoundTrip()
