@@ -27,7 +27,7 @@ The iOS and iPadOS app. What all the apps share is in `../CLAUDE.md` and `../spe
 
 `Library.swift` builds on Linux. Its tests, at the end of the file under `#if os(Linux)`, run `cases.json` as the spec says, and a few more:
 
-```bash
+```sh
 swiftc -parse-as-library Sources/Library.swift -o /tmp/illust-shelf-spec && /tmp/illust-shelf-spec
 ```
 

@@ -50,7 +50,7 @@ Crates are renamed: `gtk` is gtk4 and `adw` is libadwaita, at the versions relm4
 
 Run the app on a virtual X server, so that it never touches the real screen. Needs `xorg-server-xvfb`, `xdotool`, and ImageMagick.
 
-```bash
+```sh
 Xvfb :99 -screen 0 1280x800x24 -nolisten tcp &
 mkdir -p /tmp/iv/config/net.xiupos.IllustShelf.Gtk /tmp/iv/cache /tmp/iv/pics
 echo '{"folder":"/tmp/iv/pics","zoom":192}' > /tmp/iv/config/net.xiupos.IllustShelf.Gtk/config.json

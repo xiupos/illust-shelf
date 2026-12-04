@@ -32,7 +32,7 @@ Settings are in `~/.config/net.xiupos.IllustShelf.Gtk/`, thumbnails in `~/.cache
 
 From this folder. Needs Rust (edition 2024), GTK 4.12+, and libadwaita 1.6+.
 
-```bash
+```sh
 # Arch
 sudo pacman -S --needed rust gtk4 libadwaita
 
@@ -43,13 +43,13 @@ sudo dnf install cargo gtk4-devel libadwaita-devel
 sudo apt install cargo libgtk-4-dev libadwaita-1-dev
 ```
 
-```bash
+```sh
 cargo run --release
 ```
 
 To install it with its icon and desktop entry, use [Meson](https://mesonbuild.com):
 
-```bash
+```sh
 meson setup build --prefix ~/.local && meson install -C build
 ```
 
