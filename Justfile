@@ -7,7 +7,7 @@ gtk-test:
 
 # The iOS app's library, run against spec/cases.json on Linux
 ios-test:
-    swiftc -parse-as-library ios/Sources/Library.swift -o /tmp/illust-shelf-spec && /tmp/illust-shelf-spec
+    swiftc -parse-as-library ios/IllustShelfApp.swiftpm/Sources/Library.swift -o /tmp/illust-shelf-spec && /tmp/illust-shelf-spec
 
 # Format the GNOME app
 gtk-fmt:

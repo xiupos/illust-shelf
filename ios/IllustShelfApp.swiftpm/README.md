@@ -1,6 +1,6 @@
 # Illust Shelf for iPhone and iPad
 
-The iOS and iPadOS app of [Illust Shelf](..), a file-based illustration library.
+The iOS and iPadOS app of [Illust Shelf](../..), a file-based illustration library.
 
 ## Usage
 
@@ -15,4 +15,4 @@ With a keyboard: ⌘R reloads, ⌘O chooses a folder, ⌘V pastes an image; whil
 
 ## Building
 
-This folder is a Swift Playgrounds project. Copy or sync it to an iPad as `IllustShelfApp.swiftpm` (iPadOS 26 or later), then open it in Swift Playgrounds and run it. It has no dependencies.
+This folder, `IllustShelfApp.swiftpm`, is a Swift Playgrounds project. Copy it to an iPad as it is (iPadOS 26 or later), then open it in Swift Playgrounds and run it. It has no dependencies.
