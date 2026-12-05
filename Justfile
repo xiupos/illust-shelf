@@ -1,13 +1,9 @@
-# Check both apps against the spec
+# Test both apps against the spec
 test: gtk-test ios-test
 
-# The GNOME app's tests, including spec/cases.json, and clippy
+# Test the GNOME app, including spec/cases.json, and run clippy
 gtk-test:
     cd gtk && cargo test && cargo clippy --all-targets
-
-# The iOS app's library, run against spec/cases.json on Linux
-ios-test:
-    swiftc -parse-as-library ios/IllustShelfApp.swiftpm/Sources/Library.swift -o /tmp/illust-shelf-spec && /tmp/illust-shelf-spec
 
 # Format the GNOME app
 gtk-fmt:
@@ -21,3 +17,11 @@ gtk-run:
 gtk-install prefix="~/.local":
     if [ -d gtk/build ]; then meson configure gtk/build --prefix {{prefix}}; else meson setup gtk/build gtk --prefix {{prefix}}; fi
     meson install -C gtk/build
+
+# Test the iOS app's library against spec/cases.json on Linux
+ios-test:
+    swiftc -parse-as-library ios/IllustShelfApp.swiftpm/Sources/Library.swift -o /tmp/illust-shelf-spec && /tmp/illust-shelf-spec
+
+# Build the iOS app with xtool, into ios/xtool/
+ios-build:
+    cd ios && xtool dev build

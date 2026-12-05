@@ -1,0 +1,4 @@
+version: 1
+bundleID: net.xiupos.illustshelf
+iconPath: IllustShelfApp.swiftpm/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+skipLSP: true

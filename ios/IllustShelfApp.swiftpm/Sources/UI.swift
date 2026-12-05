@@ -86,7 +86,7 @@ func sha1(_ text: String) -> String {
 
 extension EnvironmentValues {
     /// See `Stack`
-    @Entry var zoomNamespace: Namespace.ID?
+    @Entry var zoomNamespace: Namespace.ID? = nil  // xtool's `@Entry` needs the default
 }
 
 extension View {
