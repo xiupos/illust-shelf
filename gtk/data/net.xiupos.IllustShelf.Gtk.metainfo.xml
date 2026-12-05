@@ -21,9 +21,9 @@
     </ul>
   </description>
   <launchable type="desktop-id">net.xiupos.IllustShelf.Gtk.desktop</launchable>
-  <url type="homepage">https://github.com/xiupos/illust-viewer-gtk</url>
-  <url type="bugtracker">https://github.com/xiupos/illust-viewer-gtk/issues</url>
-  <url type="vcs-browser">https://github.com/xiupos/illust-viewer-gtk</url>
+  <url type="homepage">https://github.com/xiupos/illust-shelf</url>
+  <url type="bugtracker">https://github.com/xiupos/illust-shelf/issues</url>
+  <url type="vcs-browser">https://github.com/xiupos/illust-shelf</url>
   <content_rating type="oars-1.1"/>
   <requires>
     <display_length compare="ge">360</display_length>

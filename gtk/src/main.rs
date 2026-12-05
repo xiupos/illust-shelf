@@ -292,8 +292,8 @@ fn add_actions(
             .application_icon(APP_ID)
             .version(env!("CARGO_PKG_VERSION"))
             .comments("Browse and organize illustrations with tags")
-            .website("https://github.com/xiupos/illust-viewer-gtk")
-            .issue_url("https://github.com/xiupos/illust-viewer-gtk/issues")
+            .website("https://github.com/xiupos/illust-shelf")
+            .issue_url("https://github.com/xiupos/illust-shelf/issues")
             .license_type(gtk::License::MitX11)
             .build();
         dialog.present(w.upgrade().as_ref());

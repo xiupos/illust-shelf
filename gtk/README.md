@@ -20,7 +20,7 @@ Settings: `~/.config/net.xiupos.IllustShelf.Gtk/`. Thumbnails: `~/.cache/net.xiu
 
 ## Building
 
-Rust (edition 2024), GTK 4.12+, libadwaita 1.6+.
+Rust 1.93+, GTK 4.12+, libadwaita 1.6+.
 
 ```sh
 cargo run --release
