@@ -1,122 +1,92 @@
 # Illust Shelf: Shared Behaviour
 
-What every Illust Shelf app does, whatever its platform. The reference implementation is [`gtk/src/library.rs`](../gtk/src/library.rs). Rules marked **(cases)** have test cases in [`cases.json`](cases.json); see [Test cases](#test-cases). Anything not said here is up to the implementation.
+What every Illust Shelf app does. The reference is [`gtk/src/library.rs`](../gtk/src/library.rs). **(cases)**: tested by [`cases.json`](cases.json). Anything not said here is up to the app.
 
 ## Library
 
-A library is one folder, chosen by the user, and the images under it, at any depth.
+One folder, chosen by the user, and the images under it at any depth.
 
-- **Images** are the files with the extension `png`, `jpg`, `jpeg`, `webp`, or `gif`, in any case. An implementation may support more formats.
-- **Skipped (cases):** files and folders whose name starts with `.`, and those whose name contains `.sync-conflict-` (Syncthing's copies).
+- **Images**: extensions `png`, `jpg`, `jpeg`, `webp`, `gif`, in any case. More are allowed.
+- **Skipped (cases)**: names starting with `.`, and names containing `.sync-conflict-`.
 - An image that cannot be decoded may be left out.
-- Where the platform has symlinks, they are followed, loops end, and a file reached twice counts once.
-- The folder is not watched. The user reloads it.
-- **ID.** An image is identified by its path relative to the folder, with `/` between the parts, never by an absolute path (some platforms have none).
+- Where there are symlinks, they are followed, loops end, and a file reached twice counts once.
+- The folder is not watched: the user reloads.
+- **ID**: the path relative to the folder, joined with `/`. Never an absolute path.
 
 ## Sidecars
 
-An image's metadata is in a JSON file next to it, named by appending `.json` to the image's whole name: `foo.png.json` for `foo.png` (not `foo.json`, which `foo.jpg` would share).
-
-The format is [illust-sidecar](https://github.com/xiupos/illust-sidecar), version 1. The app edits `title`, `tags`, `urls`, and `note`, and sets `added`.
+`foo.png.json` for `foo.png`, in [illust-sidecar](https://github.com/xiupos/illust-sidecar) v1. The app edits `title`, `tags`, `urls`, `note`, and sets `added`.
 
 ### Reading (cases)
 
-| The sidecar | The image |
+| Sidecar | Image |
 |---|---|
-| is missing | has empty metadata and is editable |
-| is version 1 | has its metadata and is editable |
-| cannot be read, is not JSON, has a known key of the wrong type, or has a `v` that is not the integer 1 | is read-only |
+| missing | empty, editable |
+| version 1 | its metadata, editable |
+| unreadable, not JSON, a known key of the wrong type, or `v` not the integer 1 | read-only |
 
-A read-only image is shown, with whatever could be read, and its sidecar is never written. The sidecar is read again each time the image is opened.
+A read-only image shows what could be read; its sidecar is never written. The sidecar is read again each time the image is opened.
 
 ### Saving (cases)
 
-Every edit is saved at once; there is no save button.
+Each edit is saved at once.
 
-1. Trim `title` and `note`. Trim each tag and URL, drop the empty ones, then drop the repeats, keeping the first.
-2. If the result equals what was read, write nothing. In particular, no sidecar is created for an image without metadata.
-3. Otherwise write the whole sidecar:
-   - `v` is 1.
-   - Empty fields (`""`, `[]`) are left out.
-   - Keys the app does not know are kept as they were.
-   - `added` is set to the current local time, in ISO 8601 with an offset (`2026-11-11T09:00:00+09:00`), only when the write creates the sidecar. Otherwise it is kept as it was, also if missing.
-   - The file is indented JSON, ends with a newline, and is replaced atomically (written to a temporary file, then renamed). The temporary file's name starts with `.`, so that a scan skips it.
+1. Trim `title` and `note`. Trim tags and URLs, drop empty ones, then repeats (keeping the first).
+2. If the result equals what was read, write nothing: no sidecar for an image without metadata.
+3. Otherwise write the whole sidecar: `v` 1; empty fields (`""`, `[]`) left out; unknown keys kept; indented JSON ending in a newline; written to a temporary file starting with `.`, then renamed.
+   - `added`: the local time with offset (`2026-11-11T09:00:00+09:00`) when the write creates the sidecar; otherwise kept as it was, also if missing.
 
-Changes made to the sidecar elsewhere since the image was opened are overwritten.
+Changes made elsewhere since opening are overwritten.
 
 ## Galleries (cases)
 
-A gallery lists images: all of them, or those with one tag.
+All images, or those with one tag.
 
-- **Order.** Newest modification time first, then by ID. A gallery of a tag that starts with `set:` is instead in file name order, then by ID.
-- **Search.** The text is trimmed. An image matches if its title, its note, or one of its tags contains the text, ignoring case. An empty text matches all.
-- **Sets.** The images with a tag that starts with `set:` are a set, such as the pages of one work. An image with several such tags belongs to the first one's set. A gallery shows its images as entries, one per tile:
-  - The images of a set that the gallery lists are one entry, which stands where the newest of them would. Its images are in file name order, then by ID; the first is its cover, and the tile shows how many there are. Only the images the gallery lists are in it: those with the tag, or matching the search.
-  - Every other image is an entry of its own.
-  - A gallery of a `set:` tag has an entry per image.
-- **The images of a gallery,** in order, are its entries' images. Previous / next on the image's screen goes through them, the pages of a set too.
-- Opening an entry opens its cover on the image's screen.
-- Editing an image does not reorder or refilter a gallery that is open.
+- **Order**: newest modification time first, then ID. For a `set:` tag: file name, then ID.
+- **Search**: trimmed text, in the title, note, or a tag, ignoring case. Empty matches all.
+- **Sets**: images with a `set:` tag (the first one, if several). In a gallery, a set's listed images are one entry, where its newest would be, in file name order then ID; the first is its cover, and the tile shows the count. Other images are entries of their own. In a `set:` tag's gallery, every image is an entry.
+- Previous / next goes through the entries' images in order. Opening an entry opens its cover.
+- Editing does not reorder or refilter an open gallery.
 
 ## Tags
 
-A tag is a string. The part before its first `:`, if any, is its **namespace**: `creator` for `creator:Name`. Creators, ratings, and works are plain tags with a namespace.
+A string. The part before the first `:` is its **namespace**.
 
-- **The tags in use (cases)**, each with the number of images that have it (an image counts once, and so does each page of a set), and a cover: the cover of the first entry of the tag's gallery. They are ordered by that number, largest first, then by name.
-- **Sets in the search (cases).** The search leaves out the tags that start with `set:`, in its sections and in the tags it finds: their images are tiles already.
-- **Sections (cases).** Tags are grouped by namespace, in the order of each namespace's most used tag, with the tags without one last. Inside a section, tags keep their order and are shown without the namespace. The heading is the namespace, capitalized.
-- **Search (cases).** The text is trimmed. A tag matches if its name contains the text, ignoring case. Choosing a section's heading searches for `<namespace>:`.
-- **Suggestions (cases).** While the user types a new tag for an image, the app offers the tags in use that contain the trimmed text, ignoring case, and are not on the image yet: the first 5, those that start with the text before the others, and most used first within each. Nothing is offered for an empty text.
-- **Renaming (cases).** A tag in use can be renamed, from where the tags are shown. The new name is trimmed; a blank one, or the old name, changes nothing. Each image with the tag gets the new name in its place. An image that already has the new name keeps it once, where it came first: renaming to a name in use merges the two tags. Read-only images are left as they are; the app says how many could not be changed. Each sidecar is read again before it is changed.
-- **Removing** a tag in use, after the user confirms, takes it off every image that has it. The images stay. Read-only images and reading again are as for renaming.
-- **Adding** a tag or a URL trims it, and does nothing if it is empty or already on the image.
-- The app must not change a field's text while the user types in it, since that breaks input methods. Suggestions are chosen, not completed into the field.
+- **In use (cases)**: each with its number of images (each once, a set's pages too) and a cover, the cover of its gallery's first entry. Ordered by number, then name.
+- **Sections (cases)**: by namespace, ordered by each namespace's most used tag, tags without one last. Tags keep their order and show without the namespace. The heading is the namespace, capitalized. `set:` tags are left out.
+- **Search (cases)**: trimmed text in the name, ignoring case. `set:` tags are left out. A section's heading searches `<namespace>:`.
+- **Suggestions (cases)**: for a new tag on an image, the tags in use that contain the trimmed text, ignoring case, and are not on the image: at most 5, those starting with the text first, then most used. None for empty text.
+- **Renaming (cases)**, from where tags are shown: the new name is trimmed; blank or unchanged does nothing. Each image gets it in the old one's place, once, where it came first: a name in use merges. Read-only images are skipped and counted for the user. Each sidecar is read again first.
+- **Removing**, after confirming, takes the tag off every image; read-only images and reading again as for renaming.
+- **Adding** a tag or URL trims it; empty or already there does nothing.
+- Never change a field's text while the user types: it breaks input methods. Suggestions are chosen, not completed.
 
 ## Adding images
 
-An image is copied into the library's folder, not moved or linked.
-
-- The copy is named `<UUIDv7>.<extension>`, with the extension as it was, so that names sort by the time they were added.
-- It gets a sidecar with only `v` and `added`.
-- Image data without a file (a clipboard, a share sheet) is saved as PNG.
-- A file that is not an image by its extension is refused.
+Copied into the folder as `<UUIDv7>.<extension>`, with a sidecar of only `v` and `added`. Image data without a file is saved as PNG. Other extensions are refused.
 
 ## Removing images
 
-An image is removed together with its sidecar, after the user confirms. Where the platform has a trash, they go there. Removing a set's entry removes all its images; the confirmation says how many.
+With the sidecar, after confirming; to the trash where there is one. A set's entry removes all its images, and the confirmation says how many.
 
 ## Screens
 
-Three screens, each of which exists once:
+Each exists once: the top (all images and a search, which shows tags by section before anything is typed), a tag's gallery with a search, and an image (previous / next, and its fields to edit; a tag opens its gallery in place of this screen). Otherwise follow the platform.
 
-1. **Top**: all images, and a search. Before anything is typed, the search shows the tags by section; then the tags and the images that match.
-2. **A tag's gallery**, with a search.
-3. **An image**: the image, previous / next through the gallery it was opened from, and its title, tags, URLs, and note to edit. Choosing a tag here opens that tag's gallery in place of this screen.
-
-Otherwise, follow the platform's conventions.
-
-## Left to the implementation
-
-Thumbnails (the reference makes 512 px center-cropped JPEGs while loading; on devices with less memory, make them as they come into view), EXIF orientation (the reference turns images upright, thumbnails too), access to the folder, settings, opening files and URLs in other apps, and input such as keys, gestures, and drag and drop.
+Left to the app: thumbnails (the reference: 512 px center-cropped JPEG while loading; or as they come into view), EXIF orientation, folder access, settings, opening other apps, and input.
 
 ## Test cases
 
-`cases.json` is independent of any language. [`gtk/src/library.rs`](../gtk/src/library.rs) (`spec_cases`) and [`ios/IllustShelfApp.swiftpm/Sources/Library.swift`](../ios/IllustShelfApp.swiftpm/Sources/Library.swift) (`specCases`) show how to run it.
+See `spec_cases` in [`library.rs`](../gtk/src/library.rs) and `specCases` in [`Library.swift`](../ios/IllustShelfApp.swiftpm/Sources/Library.swift).
 
-- `now`: the time to use for `added`.
-- `sidecars`: each case is a folder with one image.
-  - `sidecar`: the text of its sidecar, or `null` for none.
-  - `editable`: whether the image is editable. `true` if left out.
-  - `set`: the fields the user changes to the given values. Then the image is saved.
-  - `expect`: the sidecar afterwards, compared as JSON.
-  - `unchanged`: instead of `expect`, the sidecar's text is exactly as before, or there is still none.
-  - If the image is not editable, try to change it anyway: saving fails and the text is as before.
+- `now`: the time for `added`.
+- `sidecars`: a folder with one image each.
+  - `sidecar`: its text, or `null`. `editable`: `true` if left out.
+  - `set`: fields to change, then save. `expect`: the sidecar after, as JSON; or `unchanged`: the same text, or still none.
+  - A read-only image is changed anyway: saving fails and the text stays.
 - `library`: one folder.
-  - `files`: the images, with their modification time in seconds since 1970 and their sidecar, if any.
-  - `skipped`: more files, all valid images, that must not show up.
-  - `galleries`: for a tag (`null` for all images) and a search text, the `entries`, each the IDs of its images, and the IDs in order (`expect`).
-  - `tags`: the tags in use.
-  - `sections`: the namespaces and the tags of each.
-  - `tag_searches`: the names of the tags found.
-- `renames`: an image's tags after renaming `old` to `new`, or `null` if the image does not change.
-- `suggestions`: with `known` as the tags in use, the tags offered for `text` on an image that has the tags `attached`.
+  - `files`: images with modification time (Unix seconds) and sidecar. `skipped`: valid images that must not show up.
+  - `galleries`: for a tag (`null`: all) and a search, the `entries` (IDs of each) and the IDs in order (`expect`).
+  - `tags`, `sections`, `tag_searches`: the tags in use, by namespace, and found.
+- `renames`: an image's tags after renaming `old` to `new`, or `null` if unchanged.
+- `suggestions`: with `known` in use, the tags offered for `text` on an image with `attached`.

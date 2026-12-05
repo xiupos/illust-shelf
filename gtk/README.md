@@ -1,56 +1,28 @@
 # Illust Shelf for GNOME
 
-The GNOME app of [Illust Shelf](..), a file-based illustration library.
+The GNOME app of [Illust Shelf](..).
 
-## Usage
-
-Choose a folder (Ctrl+O). Its subfolders and symlinks are included; png, jpg, webp, and gif are shown. The folder is not watched, so press Ctrl+R after changing it.
-
-- **Add images** with the + button, by dropping files, or with Ctrl+V. They are copied into the folder.
-- **Tags** with a namespace, like `creator:Name` or `set:Work`, are grouped by namespace in the Search tab, before anything is typed. A namespace's heading shows all its tags.
-- **Rename or remove a tag** by right-clicking it in the Search tab, or from the menu of its page. Every image with it changes.
-- **Click an image** to edit its title, tags, source URLs, and note. Changes are saved at once.
-- **Sets.** Images with a `set:` tag, such as the pages of one work, are one tile, with their number on it. It opens the first page, and the arrows go through the others. The set's tag, on the image, shows them all in file name order.
-- **Move an image to the trash** with Delete, or by right-clicking its thumbnail; a set's tile moves all its images. Their sidecars go with them.
+Choose a folder; images under it are shown, and edits save at once. Tags with a namespace (`creator:Name`) are grouped in the Search tab. Images with a `set:` tag are one tile. Right-click a tag or an image for more.
 
 | Key | Action |
 |---|---|
-| Ctrl+F | Search (on a tag's page, also start typing) |
-| Ctrl+R | Reload |
-| Ctrl+Plus / Ctrl+Minus / Ctrl+0 | Thumbnail size |
-| Ctrl+O | Choose folder |
-| Ctrl+V | Add images from the clipboard |
-| Left / Right | Previous / next image |
-| Delete | Move the image to the trash |
-| F9 | Show or hide the details pane |
-| F11 | Fullscreen |
-| Ctrl+Q | Quit |
+| `Ctrl+F` | Search |
+| `Ctrl+R` | Reload |
+| `Ctrl+Plus` / `Ctrl+Minus` / `Ctrl+0` | Thumbnail size |
+| `Ctrl+O` | Choose folder |
+| `Ctrl+V` | Add images |
+| `Left` / `Right` | Previous / next image |
+| `Delete` | Move to the trash |
+| `F9` | Details pane |
+| `F11` | Fullscreen |
 
-Settings are in `~/.config/net.xiupos.IllustShelf.Gtk/`, thumbnails in `~/.cache/net.xiupos.IllustShelf.Gtk/` (safe to delete).
+Settings: `~/.config/net.xiupos.IllustShelf.Gtk/`. Thumbnails: `~/.cache/net.xiupos.IllustShelf.Gtk/` (safe to delete).
 
 ## Building
 
-From this folder. Needs Rust (edition 2024), GTK 4.12+, and libadwaita 1.6+.
-
-```sh
-# Arch
-sudo pacman -S --needed rust gtk4 libadwaita
-
-# Fedora
-sudo dnf install cargo gtk4-devel libadwaita-devel
-
-# Debian / Ubuntu
-sudo apt install cargo libgtk-4-dev libadwaita-1-dev
-```
+Rust (edition 2024), GTK 4.12+, libadwaita 1.6+.
 
 ```sh
 cargo run --release
+meson setup build --prefix ~/.local && meson install -C build   # with icon and desktop entry
 ```
-
-To install it with its icon and desktop entry, use [Meson](https://mesonbuild.com):
-
-```sh
-meson setup build --prefix ~/.local && meson install -C build
-```
-
-`ninja -C build uninstall` removes it again, as long as the `build` folder is kept.
