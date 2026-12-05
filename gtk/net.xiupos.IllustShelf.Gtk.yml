@@ -1,0 +1,33 @@
+id: net.xiupos.IllustShelf.Gtk
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: illust-shelf-gtk
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # The folder is kept as a path, which a portal's grant would not outlast
+  - --filesystem=home
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  # Cargo fetches the crates: not for Flathub, which builds offline
+  build-args:
+    - --share=network
+modules:
+  - name: illust-shelf
+    buildsystem: meson
+    subdir: gtk
+    sources:
+      - type: dir
+        path: ..
+        skip:
+          - build
+          - dist
+          - gtk/build
+          - gtk/target
+          - ios
+          - ios-xtool

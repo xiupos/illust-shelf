@@ -10,6 +10,10 @@ A file-based illustration library. Images stay in an ordinary folder; their titl
 
 `just test` checks both apps against the spec.
 
+## Installing
+
+[Releases](https://github.com/xiupos/illust-shelf/releases) have a Flatpak bundle, a `.deb` for Debian 13, Ubuntu 26.04, or newer, and an unsigned `.ipa` to sideload.
+
 ## License
 
 [MIT](LICENSE)
