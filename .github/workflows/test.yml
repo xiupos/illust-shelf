@@ -23,10 +23,7 @@ jobs:
   # What the iPad builds: Xcode reads Playgrounds' manifest, which xtool cannot
   playgrounds:
     runs-on: macos-latest
-    defaults:
-      run:
-        working-directory: ios/IllustShelfApp.swiftpm
     steps:
+      - run: brew install just
       - uses: actions/checkout@v7
-      - run: xcodebuild -version && xcodebuild -list
-      - run: xcodebuild build -scheme "Illust Shelf" -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO
+      - run: just ios-xcode
