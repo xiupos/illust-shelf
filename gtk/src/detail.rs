@@ -1,4 +1,4 @@
-//! One image, and the pane that edits its sidecar. Every edit is saved at once.
+//! One image, and the pane that edits its sidecar. Every edit is saved at once
 
 use crate::library::{self, Meta};
 use crate::ui::{self, Lib};
@@ -13,21 +13,18 @@ use std::rc::Rc;
 
 pub struct Detail {
     lib: Lib,
-    /// The gallery the page was opened from, as IDs, which previous / next step through
+    /// As IDs, which previous / next step through
     paths: Vec<PathBuf>,
     index: usize,
     meta: Meta,
     editable: bool,
-    /// Every tag in use, most used first
     known: Vec<String>,
 }
 
 pub struct Widgets {
     picture: gtk::Picture,
     banner: adw::Banner,
-    /// Previous and next
     steps: [gtk::Button; 2],
-    /// Shows the pane
     details: gtk::ToggleButton,
     title: adw::EntryRow,
     note: gtk::TextView,
@@ -45,7 +42,6 @@ pub struct Widgets {
     loading: Rc<Cell<bool>>,
 }
 
-/// The rows of the tags or the URLs, and the row that adds one
 struct List {
     rows: gtk::ListBox,
     entry: adw::EntryRow,
@@ -57,7 +53,7 @@ pub enum Field {
     Urls,
 }
 
-/// What a row's menu does. Clicking the row opens it
+/// Clicking the row opens it
 #[derive(Debug, Clone, Copy)]
 pub enum Act {
     /// A tag's gallery, or a URL in the browser
@@ -66,7 +62,6 @@ pub enum Act {
     Remove,
 }
 
-/// What the page's menu opens in other apps
 #[derive(Debug, Clone, Copy)]
 pub enum Target {
     Image,
@@ -76,20 +71,15 @@ pub enum Target {
 
 #[derive(Debug, Clone)]
 pub enum Msg {
-    /// Shows the image at the position in the gallery
     Show(Vec<PathBuf>, usize),
-    /// To the previous or next image
     Step(isize),
     ToggleDetails,
     Title(String),
     Note(String),
     Add(Field, String),
-    /// On the row at the position
     Row(Field, Act, usize),
-    /// The text of the row that adds a tag, to suggest tags for
     Typed(String),
     Launch(Target),
-    /// Asks, then moves the image to the trash
     Trash,
 }
 
@@ -98,7 +88,6 @@ pub enum Output {
     ShowTag(String),
     TagsChanged,
     Toast(String),
-    /// The images were moved to the trash, or an error
     Trashed(Vec<PathBuf>, Result<(), String>),
 }
 
@@ -117,7 +106,7 @@ impl Detail {
         }
     }
 
-    /// Shows the current image and its sidecar, as it is on disk now
+    /// As it is on disk now
     fn load(&mut self, w: &Widgets, sender: &ComponentSender<Self>, page: &adw::NavigationPage) {
         let path = self.path().to_owned();
         let mut lib = self.lib.borrow_mut();
@@ -174,7 +163,6 @@ impl Detail {
         });
     }
 
-    /// After a change to the tags or URLs
     fn changed(&mut self, w: &Widgets, field: Field, sender: &ComponentSender<Self>) {
         self.save(sender);
         self.fill(w, field, sender);
@@ -229,7 +217,6 @@ impl Component for Detail {
         let image = gtk::Overlay::builder().child(&picture).css_classes(["image"]).build();
         image.add_overlay(&controls);
 
-        // The pane
         let loading = Rc::<Cell<bool>>::default();
         let pane = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -301,7 +288,7 @@ impl Component for Detail {
         trash.add_css_class("destructive-action");
         pane.append(&group("", &trash));
 
-        // The header. Zooming is left to the image viewer
+        // Zooming is left to the image viewer
         let menu = gio::Menu::new();
         menu.append(Some("Open in Image Viewer"), Some("detail.open-image"));
         menu.append(Some("Open Containing Folder"), Some("detail.open-folder"));
@@ -518,8 +505,7 @@ fn group(title: &str, child: &impl IsA<gtk::Widget>) -> adw::PreferencesGroup {
     group
 }
 
-/// Adds a group to the pane: the rows of a field, under them the row that adds one on Enter, and
-/// `below` that
+/// The add row takes a value on Enter
 fn list(
     pane: &gtk::Box,
     title: &str,
@@ -541,14 +527,12 @@ fn list(
     list
 }
 
-/// Shows `values` as the rows of `list`; `row` makes one from a position and a value
 fn fill(list: &gtk::ListBox, values: &[String], row: impl Fn(usize, &str) -> adw::ActionRow) {
     list.remove_all();
     values.iter().enumerate().for_each(|(i, value)| list.append(&row(i, value)));
     list.set_visible(!values.is_empty());
 }
 
-/// A tag or a URL, with a menu
 fn value_row(
     field: Field,
     index: usize,
@@ -559,7 +543,6 @@ fn value_row(
     // Titles are markup by default, which `&` or `<` would break
     let row = adw::ActionRow::builder().use_markup(false).title_lines(1).activatable(true).build();
     match field {
-        // The name, with its namespace after it
         Field::Tags => {
             let (namespace, name) = library::split_tag(value);
             row.set_title(name);
@@ -567,7 +550,6 @@ fn value_row(
                 row.add_suffix(&gtk::Label::builder().label(namespace).css_classes(["dim-label"]).build());
             }
         }
-        // The site, with the whole URL under it
         Field::Urls => match site(value) {
             Some(site) => {
                 row.set_title(&site);
@@ -605,13 +587,12 @@ fn value_row(
     row
 }
 
-/// The host of a URL, without `www.`
+/// Without `www.`
 fn site(url: &str) -> Option<String> {
     let host = glib::Uri::parse(url, glib::UriFlags::NONE).ok()?.host()?;
     Some(host.strip_prefix("www.").unwrap_or(&host).to_owned()).filter(|h| !h.is_empty())
 }
 
-/// A tag to add with a click
 fn suggestion_row(tag: &str, sender: &ComponentSender<Detail>) -> adw::ActionRow {
     let row = adw::ActionRow::builder().title(tag).use_markup(false).activatable(true).build();
     row.add_prefix(&gtk::Image::from_icon_name("list-add-symbolic"));

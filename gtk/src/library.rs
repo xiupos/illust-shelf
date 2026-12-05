@@ -1,4 +1,4 @@
-//! The images of a folder and their sidecars. Independent of GTK.
+//! The images of a folder and their sidecars, without GTK
 
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -13,12 +13,11 @@ pub const EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif"];
 const THUMB_SIZE: u32 = 512;
 /// Galleries of tags with this prefix are in file name order
 const SET: &str = "set:";
-/// The number of tags suggested while typing one
 pub const SUGGESTIONS: usize = 5;
 
 // MARK: - Meta
 
-/// A sidecar's content, in the illust-sidecar format: https://github.com/xiupos/illust-sidecar
+/// https://github.com/xiupos/illust-sidecar
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Meta {
     pub v: u64,
@@ -52,7 +51,6 @@ impl Default for Meta {
 }
 
 impl Meta {
-    /// Trims the texts, and drops empty and repeated tags and URLs
     fn normalize(&mut self) {
         for text in [&mut self.title, &mut self.note] {
             *text = text.trim().to_owned();
@@ -69,10 +67,10 @@ impl Meta {
 
 #[derive(Clone, Debug)]
 pub struct Item {
-    /// The image's path relative to the library's folder, which is its ID
+    /// Relative to the folder: the ID
     pub path: PathBuf,
     pub meta: Meta,
-    /// false if the sidecar cannot be read as a `Meta` or its `v` is not 1. It is then never written
+    /// false if the sidecar is not a `Meta` or its `v` is not 1: it is then never written
     pub editable: bool,
 }
 
@@ -104,12 +102,11 @@ impl Item {
             && (query.is_empty() || hit(title) || hit(note) || tags.iter().any(hit))
     }
 
-    /// For sorting by file name
     fn by_name(&self) -> (Option<&std::ffi::OsStr>, &Path) {
         (self.path.file_name(), &self.path)
     }
 
-    /// The set the item belongs to: its first tag that starts with `set:`
+    /// Its first `set:` tag
     fn set(&self) -> Option<&str> {
         self.meta.tags.iter().find(|t| t.starts_with(SET)).map(String::as_str)
     }
@@ -117,29 +114,24 @@ impl Item {
 
 // MARK: - Tags
 
-/// A tag in use
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tag {
     pub name: String,
-    /// The number of items with the tag
     pub count: usize,
     /// The cover of the first entry of the tag's gallery
     pub cover: PathBuf,
 }
 
 impl Tag {
-    /// The part before the first `:`, or "" if there is none
     pub fn namespace(&self) -> &str {
         split_tag(&self.name).0
     }
 
-    /// The name without its namespace
     pub fn short(&self) -> &str {
         split_tag(&self.name).1
     }
 }
 
-/// A tag's namespace ("" if it has none) and its name without it
 pub fn split_tag(tag: &str) -> (&str, &str) {
     tag.split_once(':').unwrap_or(("", tag))
 }
@@ -149,9 +141,7 @@ fn in_search(tag: &Tag) -> bool {
     !tag.name.starts_with(SET)
 }
 
-/// The tags by namespace, for the search, but sets. `tags` is in the order of `Library::tags`,
-/// which each group keeps. Namespaces are in the order of their most used tag; the tags without
-/// one ("") come last
+/// spec/SPEC.md, Tags
 pub fn sections(tags: &[Tag]) -> Vec<(String, Vec<Tag>)> {
     let mut sections: Vec<(String, Vec<Tag>)> = Vec::new();
     for tag in tags.iter().filter(|t| in_search(t)) {
@@ -164,16 +154,13 @@ pub fn sections(tags: &[Tag]) -> Vec<(String, Vec<Tag>)> {
     sections
 }
 
-/// The tags whose name contains `query`, ignoring case, but sets
 pub fn search_tags(tags: &[Tag], query: &str) -> Vec<Tag> {
     let query = query.trim().to_lowercase();
     let hit = |tag: &&Tag| in_search(tag) && tag.name.to_lowercase().contains(&query);
     tags.iter().filter(hit).cloned().collect()
 }
 
-/// Tags to offer while `text` is typed as a new tag of an image: the first `SUGGESTIONS` of
-/// `known` (every tag in use, most used first) that contain it, ignoring case, and are not
-/// `attached` to the image yet. Those that start with it come first
+/// spec/SPEC.md, Tags
 pub fn suggest(known: &[String], attached: &[String], text: &str) -> Vec<String> {
     let text = text.trim().to_lowercase();
     if text.is_empty() {
@@ -186,9 +173,7 @@ pub fn suggest(known: &[String], attached: &[String], text: &str) -> Vec<String>
     starts.into_iter().chain(rest).take(SUGGESTIONS).cloned().collect()
 }
 
-/// An image's tags with `old` renamed to `new`, trimmed; a tag it then has twice is kept where it
-/// came first. `None` if that changes nothing: the image does not have `old`, or `new` is blank or
-/// `old`
+/// `None` if that changes nothing
 fn renamed(tags: &[String], old: &str, new: &str) -> Option<Vec<String>> {
     let new = new.trim();
     if new.is_empty() || new == old || !tags.iter().any(|t| t == old) {
@@ -203,7 +188,6 @@ fn renamed(tags: &[String], old: &str, new: &str) -> Option<Vec<String>> {
     Some(out)
 }
 
-/// Adds `value`, trimmed, to an image's tags or URLs. false if it is empty or already there
 pub fn push_unique(list: &mut Vec<String>, value: &str) -> bool {
     let value = value.trim();
     let new = !value.is_empty() && !list.iter().any(|v| v == value);
@@ -217,7 +201,7 @@ pub fn push_unique(list: &mut Vec<String>, value: &str) -> bool {
 
 #[derive(Default, Debug)]
 pub struct Library {
-    /// The folder, canonical
+    /// Canonical
     root: PathBuf,
     items: Vec<Item>,
     index: HashMap<PathBuf, usize>,
@@ -225,9 +209,7 @@ pub struct Library {
 }
 
 impl Library {
-    /// Scans `folder` and makes the missing thumbnails in `cache`, which must be a folder of its
-    /// own for each `folder`: thumbnails are named by the images' IDs. Slow, so run it off the
-    /// main thread. Images that cannot be decoded are left out
+    /// Slow: run it off the main thread. `cache` must be a folder of its own for each `folder`
     pub fn load(folder: &Path, cache: PathBuf) -> Self {
         let _ = fs::create_dir_all(&cache);
         let Ok(root) = fs::canonicalize(folder) else { return Library { cache, ..Library::default() } };
@@ -243,12 +225,11 @@ impl Library {
         Library { root, items, index, cache }
     }
 
-    /// The image's file
     pub fn file(&self, path: &Path) -> PathBuf {
         self.root.join(path)
     }
 
-    /// The image's sidecar: `foo.png.json` for `foo.png`
+    /// `foo.png.json` for `foo.png`
     pub fn sidecar(&self, path: &Path) -> PathBuf {
         sidecar(&self.file(path))
     }
@@ -275,10 +256,7 @@ impl Library {
         thumb_path(&self.cache, path)
     }
 
-    /// A gallery: the items with `tag` (all if `None`) whose title, note, or tags contain `query`,
-    /// ignoring case, as entries, one per tile. Newest first, the images of a set as one entry
-    /// where the newest of them stands, in file name order. A `set:` tag's gallery is instead one
-    /// image per entry, in file name order
+    /// One entry per tile: spec/SPEC.md, Galleries
     pub fn entries(&self, tag: Option<&str>, query: &str) -> Vec<Vec<PathBuf>> {
         let query = query.trim().to_lowercase();
         let mut items: Vec<&Item> = self.items.iter().filter(|it| it.matches(tag, &query)).collect();
@@ -308,17 +286,14 @@ impl Library {
         entries.into_iter().map(paths).collect()
     }
 
-    /// A gallery's images, in order: its entries' images. Previous / next on the image's page
-    /// goes through them
     #[cfg(test)]
     pub fn paths(&self, tag: Option<&str>, query: &str) -> Vec<PathBuf> {
         self.entries(tag, query).into_iter().flatten().collect()
     }
 
-    /// The tags in use, most used first, then by name
     pub fn tags(&self) -> Vec<Tag> {
-        // The items are newest first, so a tag's first item is where its first entry stands.
-        // If that item is in a set, the cover is the set's first image by name that has the tag
+        // Items are newest first, so a tag's first item is where its first entry stands
+        // In a set, the cover is the set's first image by name that has the tag
         let mut tags: HashMap<&str, (usize, &Item)> = HashMap::new();
         for item in &self.items {
             for name in item.meta.tags.iter().collect::<HashSet<_>>() {
@@ -340,8 +315,7 @@ impl Library {
         tags
     }
 
-    /// Saves the item's sidecar as `meta`, normalized. Writes nothing if that changes nothing. A
-    /// new sidecar gets `added: now`
+    /// Writes nothing if normalizing leaves it as it was. A new sidecar gets `added: now`
     pub fn save(&mut self, path: &Path, mut meta: Meta, now: &str) -> io::Result<()> {
         let sidecar = self.sidecar(path);
         let item = self.get_mut(path)?;
@@ -352,7 +326,6 @@ impl Library {
         Ok(())
     }
 
-    /// Creates the sidecar if it is missing
     pub fn create(&mut self, path: &Path, now: &str) -> io::Result<()> {
         let sidecar = self.sidecar(path);
         let item = self.get_mut(path)?;
@@ -362,19 +335,16 @@ impl Library {
         }
     }
 
-    /// Renames a tag in every image that has it (`renamed`). Returns the number of images changed,
-    /// and of those that could not be, such as read-only ones
+    /// Returns how many images changed, and how many could not
     pub fn rename_tag(&mut self, old: &str, new: &str, now: &str) -> (usize, usize) {
         self.retag(old, now, |tags| renamed(tags, old, new))
     }
 
-    /// Takes a tag off every image that has it. Returns as `rename_tag`
     pub fn remove_tag(&mut self, tag: &str, now: &str) -> (usize, usize) {
         self.retag(tag, now, |tags| Some(tags.iter().filter(|t| *t != tag).cloned().collect()))
     }
 
-    /// Gives every image with `tag` the tags `change` makes of its own, each read again first.
-    /// `change` gives `None` to leave an image as it is
+    /// Reads each sidecar again first. `change` gives `None` to leave an image as it is
     fn retag(
         &mut self,
         tag: &str,
@@ -397,14 +367,13 @@ impl Library {
         (changed, failed)
     }
 
-    /// Re-reads the item's sidecar
     pub fn refresh(&mut self, path: &Path) {
         if let Some(&i) = self.index.get(path) {
             self.items[i].reload(&self.root);
         }
     }
 
-    /// Leaves out an image that is gone, without scanning the folder again
+    /// Without scanning the folder again
     pub fn forget(&mut self, path: &Path) {
         if let Some(i) = self.index.remove(path) {
             self.items.remove(i);
@@ -422,8 +391,7 @@ fn write(item: &mut Item, sidecar: &Path, mut meta: Meta, now: &str) -> io::Resu
     Ok(())
 }
 
-/// Copies an image into `folder` as `<UUIDv7>.<ext>`, so names sort by time added, with a sidecar
-/// that has only `added`. Returns the copy's path
+/// As `<UUIDv7>.<ext>`, so names sort by time added, with a sidecar of only `added`
 pub fn import(folder: &Path, src: &Path, now: &str) -> io::Result<PathBuf> {
     if !is_image(src) {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a supported image"));
@@ -432,7 +400,6 @@ pub fn import(folder: &Path, src: &Path, now: &str) -> io::Result<PathBuf> {
     add(folder, &ext, now, |tmp| fs::copy(src, tmp).map(drop))
 }
 
-/// Like `import`, for PNG data
 pub fn import_png(folder: &Path, png: &[u8], now: &str) -> io::Result<PathBuf> {
     add(folder, "png", now, |tmp| fs::write(tmp, png))
 }
@@ -452,15 +419,13 @@ fn add(
     Ok(dst)
 }
 
-/// `.json` appended to the whole name: `with_extension` would give `foo.png` and `foo.jpg` the
-/// same sidecar
+/// Not `with_extension`: it would give `foo.png` and `foo.jpg` the same sidecar
 fn sidecar(image: &Path) -> PathBuf {
     let mut s = image.as_os_str().to_owned();
     s.push(".json");
     PathBuf::from(s)
 }
 
-/// The images under `folder`, which is canonical, as paths relative to it, with their mtimes.
 /// Follows symlinks: walkdir stops at loops, and a file reached twice counts once
 fn scan(folder: &Path) -> Vec<(PathBuf, SystemTime)> {
     let mut seen = HashSet::new();
@@ -488,14 +453,13 @@ fn is_image(path: &Path) -> bool {
 
 // MARK: - Thumbnails
 
-/// A thumbnail is a center-cropped square JPEG in the cache folder, named by a hash of the
-/// image's ID
+/// A center-cropped square JPEG, named by a hash of the image's ID
 fn thumb_path(cache: &Path, image: &Path) -> PathBuf {
     let id = uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_URL, image.as_os_str().as_encoded_bytes());
     cache.join(format!("{id}.jpg"))
 }
 
-/// Makes the thumbnail if it is missing or older than the image. true if there is one to show
+/// true if there is one to show
 fn ensure_thumb(image: &Path, thumb: &Path) -> bool {
     let mtime = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
     match (mtime(image), mtime(thumb)) {
@@ -504,7 +468,7 @@ fn ensure_thumb(image: &Path, thumb: &Path) -> bool {
     }
 }
 
-/// Decodes an image by its content, as the extension may be wrong, and reads its EXIF orientation
+/// By content: the extension may be wrong
 fn decode_oriented(path: &Path) -> io::Result<(image::DynamicImage, image::metadata::Orientation)> {
     use image::ImageDecoder;
     let mut decoder =
@@ -514,7 +478,6 @@ fn decode_oriented(path: &Path) -> io::Result<(image::DynamicImage, image::metad
     Ok((img, orientation))
 }
 
-/// Decodes an image, turned upright as its EXIF orientation says
 pub fn decode(path: &Path) -> io::Result<image::DynamicImage> {
     let (mut img, orientation) = decode_oriented(path)?;
     img.apply_orientation(orientation);
@@ -549,8 +512,7 @@ fn make_thumb(image: &Path, thumb: &Path) -> io::Result<()> {
 
 // MARK: - Writing
 
-/// Has `write` fill a hidden temporary file next to `path` (`.<name>.tmp`, which scans skip), then
-/// renames it into place
+/// Through a hidden `.<name>.tmp` beside `path`, which scans skip
 fn write_atomic(path: &Path, write: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<()> {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let tmp = path.with_file_name(format!(".{name}.tmp"));
@@ -603,7 +565,6 @@ mod tests {
         Library::load(dir, dir.join(".cache"))
     }
 
-    /// The ID of an image given by its file
     fn id(lib: &Library, image: &Path) -> PathBuf {
         image.strip_prefix(&lib.root).unwrap().to_owned()
     }
@@ -612,7 +573,7 @@ mod tests {
         lib.get(&id(lib, image)).unwrap().meta.clone()
     }
 
-    /// What the cases do not say: the file's form, what is kept in memory, `create`, and `refresh`
+    /// What the cases do not say: the file's form, memory, `create`, and `refresh`
     #[test]
     fn saves_creates_and_refreshes() {
         let dir = tmpdir("save");
@@ -627,18 +588,15 @@ mod tests {
         lib.save(&id(&lib, &p), m, NOW).unwrap();
         assert_eq!(meta(&lib, &p).tags, ["a"]);
         assert!(read(&p).unwrap().ends_with("}\n"));
-        // No temporary files left behind
         let names: Vec<_> = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert!(names.iter().all(|n| !n.to_string_lossy().ends_with(".tmp")));
 
-        // create() writes a sidecar only when there is none
         lib.create(&id(&lib, &q), NOW).unwrap();
         assert_eq!(json(&q), json!({"v": 1, "added": NOW}));
         lib.create(&id(&lib, &p), "later").unwrap();
         assert!(!read(&p).unwrap().contains("later"));
 
-        // refresh() picks up a sidecar changed since the library was loaded. A newer version's
-        // content is shown, and not written
+        // refresh() picks up a changed sidecar; a newer version is shown, not written
         let text = r#"{"v":2,"title":"future"}"#;
         write_sidecar(&q, text);
         lib.refresh(&id(&lib, &q));
@@ -678,7 +636,7 @@ mod tests {
         assert!(lib.get(Path::new("b.png")).is_none() && lib.get(Path::new("c.png")).is_some());
     }
 
-    /// What the cases do not say: which images are written, read-only ones, and reading again
+    /// What the cases do not say: which images are written, read-only ones, reading again
     #[test]
     fn renames_tags() {
         let dir = tmpdir("rename");
@@ -713,8 +671,7 @@ mod tests {
     #[test]
     fn turns_images_upright() {
         let dir = tmpdir("orientation");
-        // Red on the left, blue on the right, in a JPEG whose EXIF says to turn it a quarter
-        // clockwise: red is then on top
+        // Red left, blue right; the EXIF turns it a quarter clockwise, so red ends on top
         let img = image::RgbImage::from_fn(40, 20, |x, _| match x < 20 {
             true => image::Rgb([255, 0, 0]),
             false => image::Rgb([0, 0, 255]),
@@ -761,7 +718,6 @@ mod tests {
             assert_eq!(json(p), json!({"v": 1, "added": NOW}));
         }
         assert!(stem(&first) < stem(&second));
-        // Not an image: nothing is copied, and no temporary files are left
         fs::write(src.join("c.txt"), "x").unwrap();
         assert!(import(&dst, &src.join("c.txt"), NOW).is_err());
         assert_eq!(fs::read_dir(&dst).unwrap().count(), 4);
@@ -771,7 +727,6 @@ mod tests {
         assert_eq!(fs::read(&pasted).unwrap(), b"png bytes");
     }
 
-    /// The cases every implementation shares: see spec/SPEC.md
     #[test]
     fn spec_cases() {
         let cases: Value = serde_json::from_str(include_str!("../../spec/cases.json")).unwrap();

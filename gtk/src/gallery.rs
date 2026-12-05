@@ -1,5 +1,4 @@
-//! A gallery: a grid of thumbnails, of all images or of one tag's, which a search narrows. The
-//! images of a set are one tile, which shows how many they are.
+//! A grid of thumbnails, which a search narrows. A set's images are one tile, with their count
 
 use crate::ui::{self, Lib};
 use adw::prelude::*;
@@ -15,45 +14,39 @@ pub struct Gallery {
     lib: Lib,
     tag: Option<String>,
     query: String,
-    /// The tiles shown, in order
-    /// Each the images of one: an image, or a set's
+    /// One per tile: an image, or a set's
     entries: Vec<Vec<PathBuf>>,
 }
 
 pub struct GalleryWidgets {
-    /// The grid, or "No Results"
     stack: gtk::Stack,
     grid: TypedGridView<Thumb, gtk::NoSelection>,
 }
 
 #[derive(Debug)]
 pub enum GalleryMsg {
-    /// Shows the images of the tag, or all of them, with no search
+    /// `None` is all images
     Show(Option<String>),
     Search(String),
     Activated(u32),
-    /// Asks, then moves the tile's images to the trash: the tile's cover, or any of its images
+    /// The tile's cover, or any of its images
     Trash(PathBuf),
-    /// Leaves out images that are gone, keeping the scroll position
     Removed(Vec<PathBuf>),
 }
 
 #[derive(Debug)]
 pub enum GalleryOutput {
     Open(Open),
-    /// The images were moved to the trash, or an error
     Trashed(Vec<PathBuf>, Result<(), String>),
 }
 
-/// An image was chosen: the gallery's images, the pages of its sets too, and the position of the
-/// chosen one
+/// The gallery's images, the pages of its sets too, and the position of the chosen one
 #[derive(Debug, Clone)]
 pub struct Open {
     pub paths: Vec<PathBuf>,
     pub index: usize,
 }
 
-/// A tile: an image, or a set's images, with its cover's thumbnail
 struct Thumb {
     cover: PathBuf,
     thumb: PathBuf,
@@ -68,9 +61,8 @@ impl Thumb {
 
 struct ThumbWidgets {
     picture: gtk::Picture,
-    /// The number of images, on a set's tile
+    /// On a set's tile
     badge: gtk::Label,
-    /// The cover, for the menu
     cover: Rc<RefCell<PathBuf>>,
 }
 
@@ -121,7 +113,6 @@ impl Component for Gallery {
         ui::tile_grid(&grid.view);
         let s = sender.clone();
         grid.view.connect_activate(move |_, position| s.input(GalleryMsg::Activated(position)));
-        // The tiles' menus
         let actions = gio::SimpleActionGroup::new();
         ui::action_with(&actions, "trash", move |bytes: Vec<u8>| {
             sender.input(GalleryMsg::Trash(std::ffi::OsString::from_vec(bytes).into()));
@@ -148,8 +139,7 @@ impl Component for Gallery {
                 self.query = query;
                 self.refresh(w);
             }
-            // The tile's cover, among all the images, so that previous / next goes through the
-            // pages of sets too
+            // Among all the images, so that previous / next goes through the pages of sets too
             GalleryMsg::Activated(position) => {
                 let index = self.entries.iter().take(position as usize).map(Vec::len).sum();
                 let paths = self.entries.iter().flatten().cloned().collect();
@@ -193,7 +183,6 @@ impl Component for Gallery {
 }
 
 impl Gallery {
-    /// Shows the images of the tag that match the search
     fn refresh(&mut self, w: &mut GalleryWidgets) {
         let lib = self.lib.borrow();
         self.entries = lib.entries(self.tag.as_deref(), &self.query);

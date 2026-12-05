@@ -1,5 +1,4 @@
-// The app: the state the screens share (`Shelf`), the folder and its bookmark, the tabs, and
-// navigation
+// The app: the state the screens share (`Shelf`), the folder, the tabs, and navigation
 
 import PhotosUI
 import SwiftUI
@@ -19,32 +18,27 @@ struct IllustShelfApp: App {
 
 // MARK: - Shelf
 
-/// The library and how it is loading. One for the app
 @MainActor
 @Observable
 final class Shelf {
     private(set) var library = Library()
     private(set) var tags: [Tag] = []
-    /// The chosen folder, while the app has access to it
+    /// While the app has access to it
     private(set) var folder: URL?
     private(set) var loading = false
-    /// Counts the loads that finished, so that galleries refresh after a reload, and only then
+    /// So that galleries refresh after a reload, and only then
     private(set) var generation = 0
-    /// Shown in an alert
     var error: String?
-    /// Whether the folder picker is shown
     var choosingFolder = false
     var showingAbout = false
-    /// The tag being renamed, and its new name, in an alert
     var renaming: String?
     var newName = ""
-    /// The tag to remove, once the user confirms
     var removingTag: String?
-    /// The last tag renamed or removed on every image, which the tag's pages follow
+    /// The tag's pages follow it
     private(set) var retagged: Retagged?
 
     private var started = 0
-    /// Names the folder of thumbnails, which is made new for each chosen folder
+    /// Each chosen folder gets a new folder of thumbnails
     private var cacheID: String
     private let defaults = UserDefaults.standard
 
@@ -60,7 +54,6 @@ final class Shelf {
         }
     }
 
-    /// Opens a folder the user chose, in place of the current one
     func choose(_ url: URL) {
         folder?.stopAccessingSecurityScopedResource()
         try? FileManager.default.removeItem(at: thumbs)
@@ -81,7 +74,7 @@ final class Shelf {
         Task { await reload() }
     }
 
-    /// Scans the folder again. A load overtaken by a newer one is dropped
+    /// A load overtaken by a newer one is dropped
     func reload() async {
         guard let folder else { return }
         started += 1
@@ -95,12 +88,11 @@ final class Shelf {
         generation += 1
     }
 
-    /// Re-reads the image's sidecar, before it is edited
+    /// Before it is edited
     func refresh(_ id: String) {
         library.refresh(id)
     }
 
-    /// Saves the image's metadata, if it changed. The tags in use follow
     func save(_ id: String, _ meta: Meta) {
         guard let item = library.get(id), item.editable else { return }
         do {
@@ -111,8 +103,8 @@ final class Shelf {
         }
     }
 
-    /// Copies the images into the folder, then reloads it. A file of another kind is added as a
-    /// PNG if it decodes. `failed` counts images already lost on the way, for the error
+    /// A file of another kind is added as a PNG if it decodes. `failed` counts images already lost
+    /// on the way, for the error
     func add(files: [URL], failed: Int = 0) async {
         guard let folder else { return }
         let now = timestamp()
@@ -142,7 +134,6 @@ final class Shelf {
         await reload()
     }
 
-    /// Adds images picked from the photo library
     func add(photos: [PhotosPickerItem]) async {
         await add(photos) { photo, folder in
             guard let data = try? await photo.loadTransferable(type: Data.self) else { return nil }
@@ -152,13 +143,12 @@ final class Shelf {
         }
     }
 
-    /// Adds dropped or pasted images
     func add(providers: [NSItemProvider]) async {
         await add(providers, copying: copy(of:into:))
     }
 
-    /// Adds images that have no file of their own: `copy` writes each into a temporary folder,
-    /// which is removed after. One it makes no file of could not be added
+    /// For images with no file of their own: `copy` writes each into a temporary folder, removed
+    /// after. One it makes no file of could not be added
     private func add<Source>(_ sources: [Source], copying copy: (Source, URL) async -> URL?) async {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("adding-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -170,23 +160,20 @@ final class Shelf {
         await add(files: files, failed: sources.count - files.count)
     }
 
-    /// Asks for a new name for the tag
     func askRename(_ tag: String) {
         newName = tag
         renaming = tag
     }
 
-    /// Renames the tag in every image that has it. A name in use already merges the two
+    /// A name in use already merges the two
     func rename(_ old: String, to new: String) {
         retagged(library.renameTag(old, new, now: timestamp()), old, new.trimmed)
     }
 
-    /// Takes the tag off every image that has it. The images stay
     func removeTag(_ tag: String) {
         retagged(library.removeTag(tag, now: timestamp()), tag, nil)
     }
 
-    /// Shows the tags again, and the images that could not be changed, if any
     private func retagged(_ result: (changed: Int, failed: Int), _ old: String, _ new: String?) {
         tags = library.tags()
         switch result.failed {
@@ -196,7 +183,6 @@ final class Shelf {
         }
     }
 
-    /// Deletes the image and its sidecar. false if that fails
     @discardableResult
     func remove(_ id: String) -> Bool {
         do {
@@ -209,7 +195,6 @@ final class Shelf {
         }
     }
 
-    /// Where the image's thumbnail is cached
     func thumb(_ id: String) -> URL {
         thumbs.appendingPathComponent(sha1(id) + ".jpg")
     }
@@ -219,7 +204,6 @@ final class Shelf {
     }
 }
 
-/// The provider's image as a file in `folder`, with the extension of its kind
 private func copy(of provider: NSItemProvider, into folder: URL) async -> URL? {
     await withCheckedContinuation { continuation in
         // The file is gone when this returns, so it is copied here
@@ -234,7 +218,7 @@ private func copy(of provider: NSItemProvider, into folder: URL) async -> URL? {
 
 // MARK: - Tabs
 
-/// Library and Search, as in Photos. Before a folder is chosen, an invitation to choose one
+/// As in Photos. Before a folder is chosen, an invitation to choose one
 struct RootView: View {
     @Environment(Shelf.self) private var shelf
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -256,8 +240,7 @@ struct RootView: View {
                     Tab("Library", systemImage: "photo.on.rectangle") {
                         Stack { LibraryPage() }
                     }
-                    // An ordinary tab where the tab bar is at the bottom, which a search tab would
-                    // turn into its search field
+                    // A search tab at the bottom would turn the tab bar into its search field
                     if sizeClass == .regular {
                         Tab(role: .search) {
                             Stack { SearchPage() }
@@ -307,7 +290,7 @@ struct RootView: View {
     }
 }
 
-/// A tag renamed (to `new`) or removed (`new` is nil). Each is a new value, even if the same again
+/// `new` is nil for a removal. Each is a new value, even if the same again
 struct Retagged: Equatable {
     let old: String
     let new: String?
@@ -316,42 +299,34 @@ struct Retagged: Equatable {
 
 // MARK: - Navigation
 
-/// The pages a tab can show above its first
 enum Route: Hashable {
-    /// A tag's gallery
     case tag(String)
-    /// All the tags of a namespace
     case namespace(String)
 }
 
-/// An image to look at, and the gallery it was opened from
 struct Viewing: Identifiable {
     let ids: [String]
     let id: String
 }
 
-/// A tab's pages, and the image shown over them. Each tab has its own
 @MainActor
 @Observable
 final class Router {
     var path: [Route] = []
     var viewing: Viewing?
 
-    /// Shows the image, to page through `ids` from
     func view(_ id: String, in ids: [String]) {
         viewing = Viewing(ids: ids, id: id)
     }
 
-    /// Opens the tag's gallery in place of the image the tag was chosen on, and of the pages
-    /// above the tab's first
+    /// In place of the image the tag was chosen on, and of the pages above the tab's first
     func open(tag: String) {
         viewing = nil
         path = [.tag(tag)]
     }
 }
 
-/// A tab's navigation stack, with the viewer over it. Gives its pages the `Router`, and the
-/// namespace in which a thumbnail grows into its image
+/// Gives its pages the `Router`, and the namespace in which a thumbnail grows into its image
 struct Stack<Root: View>: View {
     @ViewBuilder let root: Root
     @State private var router = Router()
@@ -366,8 +341,7 @@ struct Stack<Root: View>: View {
                 }
             }
         }
-        // Over the whole tab, bars and all, as Photos shows a photo. A page would have to hide
-        // the tab bar
+        // Over the whole tab, as Photos shows a photo. A page would have to hide the tab bar
         .fullScreenCover(item: $router.viewing) { viewing in
             Viewer(ids: viewing.ids, start: viewing.id)
         }
@@ -378,7 +352,6 @@ struct Stack<Root: View>: View {
 
 // MARK: - Settings
 
-/// Thumbnail sizes, and the sizes of the tags' cards that go with them
 enum TileSize: String, CaseIterable {
     case small, medium, large
 
@@ -390,7 +363,7 @@ enum TileSize: String, CaseIterable {
         }
     }
 
-    /// The smallest width of a tile, in points
+    /// In points
     var minimum: CGFloat {
         switch self {
         case .small: 80
@@ -399,7 +372,7 @@ enum TileSize: String, CaseIterable {
         }
     }
 
-    /// The width of a tag's card, in points
+    /// In points
     var card: CGFloat {
         switch self {
         case .small: 100
@@ -409,7 +382,6 @@ enum TileSize: String, CaseIterable {
     }
 }
 
-/// The Library tab's menu: thumbnail size, reloading, the folder, About
 struct LibraryMenu: View {
     @Environment(Shelf.self) private var shelf
     @AppStorage("tileSize") private var tileSize = TileSize.medium
@@ -432,7 +404,6 @@ struct LibraryMenu: View {
     }
 }
 
-/// What the app is, and its version
 private struct About: View {
     @Environment(\.dismiss) private var dismiss
 
@@ -464,8 +435,7 @@ private struct About: View {
 // MARK: - Adding images
 
 extension View {
-    /// Gives a page the ways to add images: a + menu in its toolbar (the photo library, files,
-    /// the clipboard), and dropping them on it
+    /// A + menu in the toolbar, and dropping images on the page
     func addsImages() -> some View {
         modifier(AddsImages())
     }

@@ -1,4 +1,4 @@
-// Views that the pages share: thumbnails, the zoom transition, the pager, the zoomable image
+// Views that the pages share
 
 import CryptoKit
 import ImageIO
@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 
 // MARK: - Thumbnails
 
-/// A square tile with the image's thumbnail, made when it first comes into view
+/// The thumbnail is made when the tile first comes into view
 struct Thumbnail: View {
     let id: String
     @Environment(Shelf.self) private var shelf
@@ -31,9 +31,8 @@ struct Thumbnail: View {
     }
 }
 
-/// Thumbnails are center-cropped squares, at most 512 px, saved as JPEG in the app's caches, and
-/// remade when older than the image. EXIF orientation is applied. Made off the main thread, as
-/// many at a time as there are cores
+/// Center-cropped squares, at most 512 px, as JPEG in the caches; remade when older than the
+/// image. Made off the main thread, as many at a time as there are cores
 enum Thumbnails {
     static let size = 512
     private static let memory = NSCache<NSURL, UIImage>()
@@ -79,7 +78,6 @@ enum Thumbnails {
     }
 }
 
-/// The SHA-1 of a text, in hex: names a thumbnail after an image's ID
 func sha1(_ text: String) -> String {
     Insecure.SHA1.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
 }
@@ -87,17 +85,15 @@ func sha1(_ text: String) -> String {
 // MARK: - The zoom transition
 
 extension EnvironmentValues {
-    /// The namespace of a tab's zoom transitions: see `Stack`
+    /// See `Stack`
     @Entry var zoomNamespace: Namespace.ID?
 }
 
 extension View {
-    /// Marks a thumbnail as what the image's page grows out of, and shrinks back into
     func zoomSource(_ id: String) -> some View {
         modifier(ZoomTransition(id: id, isSource: true))
     }
 
-    /// Makes a page open by growing out of the thumbnail of the image it shows
     func zoomDestination(_ id: String) -> some View {
         modifier(ZoomTransition(id: id, isSource: false))
     }
@@ -122,8 +118,7 @@ private struct ZoomTransition: ViewModifier {
 // MARK: - Deleting
 
 extension View {
-    /// Asks before `delete` is done, from the view that this is on: of one image, or of the
-    /// `count` images of a set
+    /// Of one image, or of the `count` images of a set
     func confirmsDeleting(_ isPresented: Binding<Bool>, count: Int = 1,
                           delete: @escaping () -> Void) -> some View {
         let title = count == 1 ? "Delete Image" : "Delete \(count) Images"
@@ -139,14 +134,13 @@ extension View {
 
 // MARK: - Images
 
-/// The image to show on its page: at most `maxPixels` on its long side, which is enough to zoom
-/// into and keeps the pages next to it in memory. EXIF orientation is applied
+/// At most `maxPixels` on its long side: enough to zoom into, and keeps the pages next to it
+/// in memory
 func loadImage(_ file: URL, maxPixels: Int = 3072) async -> UIImage? {
     decode(file, maxPixels: maxPixels).map { UIImage(cgImage: $0) }
 }
 
-/// The image as PNG data, turned by its EXIF orientation: for adding an image of a kind the
-/// library does not keep
+/// For adding an image of a kind the library does not keep
 func pngData(_ file: URL) -> Data? {
     let data = NSMutableData()
     guard let size = imageSize(file),
@@ -157,7 +151,7 @@ func pngData(_ file: URL) -> Data? {
     return CGImageDestinationFinalize(destination) ? data as Data : nil
 }
 
-/// The image's size in pixels, as shown: turned by its EXIF orientation. Reads only the header
+/// As shown, turned by its EXIF orientation. Reads only the header
 func imageSize(_ file: URL) -> CGSize? {
     guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
           let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
@@ -168,8 +162,6 @@ func imageSize(_ file: URL) -> CGSize? {
     return turned ? CGSize(width: height, height: width) : CGSize(width: width, height: height)
 }
 
-/// The image's pixels, scaled down to at most `maxPixels` on the long side and turned by its EXIF
-/// orientation
 private func decode(_ file: URL, maxPixels: Int) -> CGImage? {
     guard let source = CGImageSourceCreateWithURL(file as CFURL, nil) else { return nil }
     let options: [CFString: Any] = [
@@ -183,8 +175,8 @@ private func decode(_ file: URL, maxPixels: Int) -> CGImage? {
 
 // MARK: - The pager
 
-/// Pages to swipe through, one for each ID, made as they are needed. A UIPageViewController: it
-/// keeps to a page when its size changes, which a paging ScrollView does not
+/// A UIPageViewController: it keeps to a page when its size changes, which a paging ScrollView
+/// does not
 struct Pager<Page: View>: UIViewControllerRepresentable {
     let ids: [String]
     @Binding var current: String
@@ -202,8 +194,7 @@ struct Pager<Page: View>: UIViewControllerRepresentable {
 
     func updateUIViewController(_ pager: UIPageViewController, context: Context) {
         context.coordinator.parent = self
-        // `current` was set from outside, not by a swipe: its page takes the place of the one
-        // shown, and of those kept ready next to it
+        // Set from outside, not by a swipe: its page replaces the one shown and those kept ready
         if context.coordinator.id(of: pager.viewControllers?.first) != current {
             pager.setViewControllers([context.coordinator.controller(for: current)], direction: .forward, animated: false)
         }
@@ -216,7 +207,6 @@ struct Pager<Page: View>: UIViewControllerRepresentable {
     @MainActor
     final class Coordinator: NSObject, UIPageViewControllerDataSource, UIPageViewControllerDelegate {
         var parent: Pager
-        /// The ID each page shows
         private let shown = NSMapTable<UIViewController, NSString>.weakToStrongObjects()
 
         init(_ parent: Pager) {
@@ -261,7 +251,6 @@ struct Pager<Page: View>: UIViewControllerRepresentable {
 }
 
 extension Array where Element: Equatable {
-    /// The element `step` places from `element`, if there is one
     func neighbour(of element: Element, by step: Int) -> Element? {
         guard let index = firstIndex(of: element), indices.contains(index + step) else { return nil }
         return self[index + step]
@@ -270,8 +259,8 @@ extension Array where Element: Equatable {
 
 // MARK: - The zoomable image
 
-/// An image that fits its space and zooms with a pinch or a double tap, in a UIScrollView: the
-/// pages of the `Pager` around it scroll when it is not zoomed or is at its edge, as in Photos
+/// In a UIScrollView: the `Pager` around it scrolls when it is not zoomed or is at its edge,
+/// as in Photos
 struct ZoomableImage: UIViewRepresentable {
     let image: UIImage
     let onTap: () -> Void
@@ -354,7 +343,7 @@ struct ZoomableImage: UIViewRepresentable {
             fatalError("init(coder:) is not used")
         }
 
-        /// Not zoomed, the image fits the view, still
+        /// Not zoomed, the image fits the view
         override func layoutSubviews() {
             super.layoutSubviews()
             guard zoomScale == minimumZoomScale, let size = imageView.image?.size,
@@ -372,7 +361,6 @@ struct ZoomableImage: UIViewRepresentable {
             }
         }
 
-        /// Keeps an image smaller than the view in its middle
         func center() {
             let dx = max(0, (bounds.width - contentSize.width) / 2)
             let dy = max(0, (bounds.height - contentSize.height) / 2)

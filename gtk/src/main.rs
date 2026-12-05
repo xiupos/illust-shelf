@@ -1,7 +1,4 @@
-//! The window: the pages and the moves between them, settings, zoom, loading, and adding images.
-//!
-//! The pages are fixed: the top page (all images, and the search), the tags of one namespace, one
-//! tag's gallery, and one image's details. Each exists once and is shown with new content.
+//! The window. Each page exists once and is shown with new content
 
 mod detail;
 mod gallery;
@@ -22,7 +19,7 @@ use tags::{Namespace, NamespaceMsg, Search, SearchMsg, SearchOutput};
 use ui::Lib;
 
 const APP_ID: &str = "net.xiupos.IllustShelf.Gtk";
-/// Thumbnail sizes in px: Small, Medium, Large
+/// In px
 const ZOOMS: [u32; 3] = [128, 192, 256];
 const DEFAULT_ZOOM: u32 = 192;
 
@@ -31,14 +28,13 @@ const DEFAULT_ZOOM: u32 = 192;
 struct App {
     config: Config,
     lib: Lib,
-    /// Counts the reloads: a load that is not the latest is dropped
+    /// A load that is not the latest is dropped
     generation: u32,
-    /// All images, never searched, so that it keeps its scroll position
+    /// Never searched, so that it keeps its scroll position
     gallery: Controller<Gallery>,
     search: Controller<Search>,
     namespace: Controller<Namespace>,
     tag_gallery: Controller<Gallery>,
-    /// The tag of the tag's page
     tag: String,
     detail: Controller<Detail>,
 }
@@ -48,12 +44,10 @@ struct Widgets {
     toasts: adw::ToastOverlay,
     top: adw::NavigationPage,
     tabs: adw::ViewStack,
-    /// The search, on its tab
     entry: gtk::SearchEntry,
     namespace: adw::NavigationPage,
     tag: adw::NavigationPage,
     tag_search: ui::SearchView,
-    /// The tag's menu, on its page
     tag_menu: gtk::MenuButton,
     loading: adw::NavigationPage,
     empty: adw::NavigationPage,
@@ -69,35 +63,30 @@ enum Msg {
     Paste,
     Add(Vec<Source>),
     Zoom(u32),
-    /// A size up or down, or back to the default
+    /// `None` is back to the default
     ZoomStep(Option<isize>),
     ShowNamespace(String),
     ShowTag(String),
     ShowItem(Open),
-    /// Goes to the search
     Find,
-    /// Asks for a new name for the tag
     RenameTag(String),
-    /// Asks whether to remove the tag
     RemoveTag(String),
-    /// Renames the tag in every image that has it, or takes it off them if there is no new name
+    /// `None` takes the tag off
     Retag(String, Option<String>),
     TagsChanged,
     Toast(String),
-    /// From a gallery or the detail page: one image, or a set's
     Trashed(Vec<PathBuf>, Result<(), String>),
 }
 
 #[derive(Debug)]
 enum Cmd {
     Loaded(u32, Library),
-    /// The number of images, of those that failed, and the first failure
+    /// Added, failed, and the first failure
     Added(usize, usize, Option<String>),
 }
 
 // MARK: - Adding images
 
-/// An image to add: a file to copy, or PNG data from the clipboard
 #[derive(Debug, Clone)]
 enum Source {
     File(PathBuf),
@@ -114,12 +103,11 @@ fn sources(files: &gdk::FileList) -> Vec<Source> {
 #[serde(default)]
 pub struct Config {
     pub folder: Option<PathBuf>,
-    /// The thumbnail size in px
+    /// In px
     pub zoom: u32,
 }
 
 impl Config {
-    /// The defaults if the file is missing or unreadable
     pub fn load(path: &Path) -> Self {
         fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
     }
@@ -136,13 +124,12 @@ fn config_path() -> PathBuf {
     glib::user_config_dir().join(APP_ID).join("config.json")
 }
 
-/// Each folder has its own cache: thumbnails are named by the images' paths in the folder
+/// Thumbnails are named by the images' paths in the folder
 fn cache_dir(folder: &Path) -> PathBuf {
     let id = uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_URL, folder.as_os_str().as_encoded_bytes());
     glib::user_cache_dir().join(APP_ID).join("thumbs").join(id.to_string())
 }
 
-/// View options, then the folder, then About
 fn main_menu() -> gio::Menu {
     let zoom = gio::Menu::new();
     for (label, z) in ["Small", "Medium", "Large"].into_iter().zip(ZOOMS) {
@@ -176,7 +163,6 @@ fn loading_page() -> adw::NavigationPage {
     status_page(&status, &adw::HeaderBar::new())
 }
 
-/// Shown instead of the top page while there are no images
 fn empty_page() -> adw::NavigationPage {
     let button = gtk::Button::builder()
         .label("Choose Folder")
@@ -195,8 +181,6 @@ fn empty_page() -> adw::NavigationPage {
     status_page(&status, &header)
 }
 
-/// All images, and the search, with the tags to browse until something is typed. In a narrow
-/// window the view switcher moves to a bottom bar. Returns the page, its tabs, and the search entry
 fn top_page(
     gallery: &gtk::Stack,
     search: &Controller<Search>,
@@ -210,8 +194,7 @@ fn top_page(
         .build();
     let s = search.sender().clone();
     entry.connect_search_changed(move |entry| s.emit(SearchMsg::Search(entry.text().into())));
-    // Escape empties the search, back to the tags: in the entry, which it also leaves, or
-    // anywhere on the tab
+    // Escape empties the search, in the entry or anywhere on the tab
     entry.connect_stop_search(|entry| {
         entry.set_text("");
         if let Some(root) = entry.root() {
@@ -254,14 +237,12 @@ fn top_page(
     (adw::NavigationPage::new(&bin, "Illust Shelf"), tabs, entry)
 }
 
-/// All the tags of a namespace
 fn namespace_page(namespace: &Controller<Namespace>) -> adw::NavigationPage {
     let view = adw::ToolbarView::builder().content(namespace.widget()).build();
     view.add_top_bar(&adw::HeaderBar::new());
     adw::NavigationPage::new(&ui::bin(&view), "")
 }
 
-/// One tag's images, with a search bar, and the tag's menu
 fn tag_page(gallery: &Controller<Gallery>) -> (adw::NavigationPage, ui::SearchView, gtk::MenuButton) {
     let menu = gtk::MenuButton::builder().icon_name("view-more-symbolic").tooltip_text("Tag Menu").build();
     let header = adw::HeaderBar::new();
@@ -273,8 +254,6 @@ fn tag_page(gallery: &Controller<Gallery>) -> (adw::NavigationPage, ui::SearchVi
 
 // MARK: - Actions and keys
 
-/// The window's and the app's actions, for the menus and their keys, and the zoom keys. Returns
-/// the zoom action, whose state is the zoom
 fn add_actions(
     window: &adw::ApplicationWindow,
     zoom: u32,
@@ -292,7 +271,6 @@ fn add_actions(
         s.input(Msg::Zoom(zoom.and_then(|z| z.get()).unwrap_or(DEFAULT_ZOOM)))
     });
     window.add_action(&zoom);
-    // The tag tiles' menus, with the tag as the target
     for (name, msg) in [("rename-tag", Msg::RenameTag as fn(String) -> Msg), ("remove-tag", Msg::RemoveTag)] {
         let s = sender.clone();
         ui::action_with(window, name, move |tag| s.input(msg(tag)));
@@ -344,7 +322,6 @@ fn add_actions(
     zoom
 }
 
-/// Calls `f` on the key while `page` is shown
 fn page_shortcut(
     window: &adw::ApplicationWindow,
     nav: &adw::NavigationView,
@@ -362,8 +339,7 @@ fn page_shortcut(
     });
 }
 
-/// The keys of the pages, on the window so that they work wherever the focus is, and files
-/// dropped on the window
+/// On the window, so that they work wherever the focus is
 fn add_keys(
     window: &adw::ApplicationWindow,
     nav: &adw::NavigationView,
@@ -381,8 +357,7 @@ fn add_keys(
         let d = detail.sender().clone();
         page_shortcut(window, nav, detail.widget(), key, move || d.emit(msg.clone()));
     }
-    // Ctrl+V adds images, and Ctrl+F goes to the Search tab. A focused text field still pastes
-    // text
+    // A focused text field still pastes text
     for (trigger, msg) in [("<Control>v", Msg::Paste), ("<Control>f", Msg::Find)] {
         let s = sender.clone();
         page_shortcut(window, nav, top, trigger, move || s.input(msg.clone()));
@@ -406,7 +381,6 @@ impl Widgets {
 }
 
 impl App {
-    /// Puts the tag on the tag's page, without going to it
     fn show_tag(&mut self, w: &Widgets, tag: &str) {
         self.tag = tag.to_owned();
         self.tag_gallery.emit(GalleryMsg::Show(Some(self.tag.clone())));
@@ -560,12 +534,10 @@ impl Component for App {
                     }
                 });
             }
-            // The clipboard's image files, or else its image as PNG
             Msg::Paste => {
                 let clipboard = window.clipboard();
                 relm4::spawn_local(async move {
-                    // Another app's clipboard lists only MIME types; add the types GTK can read
-                    // them as
+                    // Other apps' clipboards list only MIME types
                     let formats = clipboard.formats().union_deserialize_types();
                     let found = if formats.contains_type(gdk::FileList::static_type()) {
                         let list = gdk::FileList::static_type();
@@ -675,8 +647,7 @@ impl Component for App {
                 self.namespace.emit(NamespaceMsg::Refresh);
             }
             Msg::Toast(text) => w.toast(&text),
-            // The galleries leave the images out, keeping their scroll positions; the detail page
-            // goes back to the one it was opened from
+            // The galleries keep their scroll positions; the detail page goes back to its gallery
             Msg::Trashed(paths, result) => {
                 w.toast(result.as_ref().map_or_else(|e| e.as_str(), |()| "Moved to Trash"));
                 let gone: Vec<PathBuf> =

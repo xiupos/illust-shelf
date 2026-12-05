@@ -1,18 +1,14 @@
-// One image: the viewer, which pages through the gallery the image was opened from, and the Info
-// panel, which edits its sidecar
+// One image: the viewer, and the Info panel, which edits its sidecar
 
 import SwiftUI
 
 // MARK: - Viewer
 
-/// The images of a gallery, one at a time, as Photos shows them: swipe for the next, pinch or
-/// double tap to zoom, tap to hide the buttons. Shown over the tab, with a stack of its own for
-/// its toolbar
+/// As Photos shows them. Over the tab, with a stack of its own for its toolbar
 struct Viewer: View {
-    /// The gallery the image was opened from, less the images deleted here
+    /// Less the images deleted here
     @State private var ids: [String]
     @State private var current: String
-    /// Whether the bars are hidden, leaving the image alone on the screen
     @State private var hidden = false
     @State private var showsInfo = false
     @State private var deleting = false
@@ -27,7 +23,7 @@ struct Viewer: View {
     var body: some View {
         NavigationStack {
             pages
-                // No title: the image's is in Info. The bar is only its buttons
+                // No title: the image's is in Info
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarVisibility(hidden ? .hidden : .visible, for: .navigationBar)
                 .toolbar {
@@ -59,8 +55,8 @@ struct Viewer: View {
     }
 
     private var pages: some View {
-        // Full height, under the bars, so that the image does not move when they hide. Within
-        // the safe area on the sides, where the Info column is
+        // Full height, so that the image does not move when the bars hide. Within the safe area on
+        // the sides, where the Info column is
         Pager(ids: ids, current: $current) { id in
             ImagePage(file: shelf.library.file(id), hidden: $hidden)
         }
@@ -79,13 +75,11 @@ struct Viewer: View {
         }
     }
 
-    /// Shows the image `by` places further on in the gallery, if there is one
     private func step(_ by: Int) {
         if let next = ids.neighbour(of: current, by: by) { current = next }
     }
 
-    /// Deletes the image shown, and shows the next, or the one before the last. Closes after
-    /// the only one
+    /// Then the next, or the one before the last. Closes after the only one
     private func delete() {
         guard let index = ids.firstIndex(of: current), shelf.remove(current) else { return }
         ids.remove(at: index)
@@ -97,8 +91,7 @@ struct Viewer: View {
     }
 }
 
-/// One page: the image, decoded off the main thread, to zoom into. A tap hides the viewer's
-/// bars, or shows them
+/// A tap hides the viewer's bars, or shows them
 private struct ImagePage: View {
     let file: URL
     @Binding var hidden: Bool
@@ -126,9 +119,8 @@ private struct ImagePage: View {
 
 // MARK: - Info
 
-/// The image's title, note, tags, and URLs, to edit, and facts about its file. Edits are saved as
-/// they are made: text half a second after the last change and when the panel goes, tags and
-/// URLs at once
+/// Saved as they are made: text half a second after the last change and when the panel goes,
+/// tags and URLs at once
 private struct Info: View {
     let id: String
     @Environment(Shelf.self) private var shelf
@@ -219,7 +211,6 @@ private struct Info: View {
         }
     }
 
-    /// A tag: its name, with its namespace after it. Tapped, it opens the tag's gallery
     private func tagRow(_ name: String) -> some View {
         let (namespace, short) = splitTag(name)
         return Button { router.open(tag: name) } label: {
@@ -236,7 +227,6 @@ private struct Info: View {
         }
     }
 
-    /// A URL: its site, with the whole URL under it. Tapped, it opens
     private func urlRow(_ text: String) -> some View {
         let url = URL(string: text)
         let host = url?.host().map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 }
@@ -259,7 +249,6 @@ private struct Info: View {
         }
     }
 
-    /// A field that adds what is typed when Return is pressed, and stays for the next one
     private func addField(_ title: LocalizedStringKey, text: Binding<String>, field: Field,
                           to list: WritableKeyPath<Meta, [String]>) -> some View {
         TextField(title, text: text)
@@ -273,7 +262,7 @@ private struct Info: View {
             }
     }
 
-    /// The sidecar is read again each time the image is opened for editing
+    /// Read again each time the image is opened for editing
     private func load() {
         shelf.refresh(id)
         if let item = shelf.library.get(id) {
@@ -301,8 +290,7 @@ private struct Info: View {
     }
 }
 
-/// A row that goes somewhere when tapped: its content in the text's colour, and a small symbol
-/// at its end, as a navigation link has
+/// As a navigation link looks
 private struct LinkRow<Content: View>: View {
     let systemImage: String
     @ViewBuilder let content: Content
@@ -315,14 +303,13 @@ private struct LinkRow<Content: View>: View {
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.tertiary)
         }
-        // `Color.primary`, not `.primary`: in a button, `.primary` is the button's tint, and the
-        // `.secondary` and `.tertiary` inside are made from it
+        // `Color.primary`, not `.primary`: in a button, `.primary` is the tint, and `.secondary`
+        // and `.tertiary` are made from it
         .foregroundStyle(Color.primary)
         .contentShape(.rect)
     }
 }
 
-/// What the File section shows
 private struct FileInfo {
     var size: Int64?
     var modified: Date?

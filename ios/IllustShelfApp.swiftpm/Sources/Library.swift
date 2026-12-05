@@ -1,18 +1,16 @@
-// The images of a folder and their sidecars. Foundation only, so that it also builds on Linux,
-// where the tests at the end of this file check it against the cases that every Illust Shelf
-// app shares (spec/cases.json).
+// The images of a folder and their sidecars. Foundation only, so that the tests at the end
+// run on Linux
 
 import Foundation
 
 let imageExtensions = ["png", "jpg", "jpeg", "webp", "gif"]
 /// Galleries of tags with this prefix are in file name order
 private let setPrefix = "set:"
-/// The number of tags suggested while typing one
 let suggestionCount = 5
 
 // MARK: - Meta
 
-/// A sidecar's content, in the illust-sidecar format: https://github.com/xiupos/illust-sidecar
+/// https://github.com/xiupos/illust-sidecar
 struct Meta: Equatable {
     var v: UInt64 = 1
     var title = ""
@@ -23,8 +21,8 @@ struct Meta: Equatable {
     /// Keys the app does not know, kept as they are, in their order
     var extra: [(String, JSON)] = []
 
-    /// Reads a sidecar. Throws if it is not an object, a known key has the wrong type, or `v` is
-    /// missing or not a non-negative integer. The caller checks that `v` is 1
+    /// Throws if it is not an object, a known key has the wrong type, or `v` is not a non-negative
+    /// integer. The caller checks that `v` is 1
     init(json: JSON) throws {
         guard case .object(let pairs) = json else { throw LibraryError.badSidecar }
         var v: UInt64?
@@ -57,7 +55,7 @@ struct Meta: Equatable {
         self.added = added
     }
 
-    /// The sidecar to write. Empty fields are left out
+    /// Empty fields are left out
     var json: JSON {
         var pairs: [(String, JSON)] = [("v", .number(String(v)))]
         if !title.isEmpty { pairs.append(("title", .string(title))) }
@@ -68,7 +66,6 @@ struct Meta: Equatable {
         return .object(pairs + extra)
     }
 
-    /// Trims the texts, and drops empty and repeated tags and URLs
     mutating func normalize() {
         title = title.trimmed
         note = note.trimmed
@@ -91,11 +88,11 @@ extension String {
 // MARK: - Item
 
 struct Item {
-    /// The image's path relative to the library's folder, with `/` between the parts; also the
-    /// item's ID. It stays the same when the folder moves, which it does on iOS
+    /// Relative to the folder, with `/` between the parts. It stays the same when the folder moves,
+    /// which it does on iOS
     let id: String
     var meta = Meta()
-    /// false if the sidecar cannot be read as a `Meta` or its `v` is not 1. It is then never written
+    /// false if the sidecar is not a `Meta` or its `v` is not 1: it is then never written
     var editable = true
 
     init(root: URL, id: String) {
@@ -117,10 +114,9 @@ struct Item {
         }
     }
 
-    /// The file name: the last part of the ID
     var name: Substring { id.split(separator: "/").last ?? "" }
 
-    /// The set the item belongs to: its first tag that starts with `set:`
+    /// Its first `set:` tag
     var set: String? { meta.tags.first { $0.hasPrefix(setPrefix) } }
 
     /// `query` is trimmed and lower case
@@ -131,7 +127,7 @@ struct Item {
     }
 }
 
-/// File name order, then ID order, by bytes
+/// File name order, then ID order
 private func byName(_ a: Item, _ b: Item) -> Bool {
     a.name == b.name ? idPrecedes(a.id, b.id) : bytesPrecede(a.name, b.name)
 }
@@ -140,18 +136,15 @@ private func bytesPrecede(_ a: some StringProtocol, _ b: some StringProtocol) ->
     a.utf8.lexicographicallyPrecedes(b.utf8)
 }
 
-/// IDs are ordered part by part, each by its bytes, not as whole strings: `a/b` is before `a.b`.
-/// Every Illust Shelf app must order them alike, for galleries to be in the same order
+/// Part by part, each by its bytes: `a/b` is before `a.b`. Every app must order IDs alike
 func idPrecedes(_ a: String, _ b: String) -> Bool {
     a.split(separator: "/").lexicographicallyPrecedes(b.split(separator: "/"), by: bytesPrecede)
 }
 
 // MARK: - Tags
 
-/// A tag in use
 struct Tag: Identifiable, Equatable {
     let name: String
-    /// The number of items with the tag
     let count: Int
     /// The cover of the first entry of the tag's gallery
     let cover: String
@@ -162,7 +155,6 @@ struct Tag: Identifiable, Equatable {
     var short: String { splitTag(name).short }
 }
 
-/// A tag's namespace, the part before its first `:` ("" if there is none), and its name without it
 func splitTag(_ name: String) -> (namespace: String, short: String) {
     guard let colon = name.firstIndex(of: ":") else { return ("", name) }
     return (String(name[..<colon]), String(name[name.index(after: colon)...]))
@@ -180,9 +172,7 @@ private func inSearch(_ tag: Tag) -> Bool {
     !tag.name.hasPrefix(setPrefix)
 }
 
-/// The tags by namespace, for an empty Search, but sets. Each section keeps the order of `tags`,
-/// which is that of `Library.tags()`. Namespaces are in the order of their most used tag; tags
-/// without one ("") come last
+/// spec/SPEC.md, Tags
 func sections(_ tags: [Tag]) -> [TagSection] {
     var sections: [TagSection] = []
     for tag in tags where inSearch(tag) {
@@ -195,15 +185,12 @@ func sections(_ tags: [Tag]) -> [TagSection] {
     return sections.filter { !$0.namespace.isEmpty } + sections.filter { $0.namespace.isEmpty }
 }
 
-/// The tags whose name contains `query`, ignoring case, but sets
 func searchTags(_ tags: [Tag], _ query: String) -> [Tag] {
     let query = query.trimmed.lowercased()
     return tags.filter { inSearch($0) && (query.isEmpty || $0.name.lowercased().contains(query)) }
 }
 
-/// Tags to offer while `text` is typed as a new tag of an image: the first `suggestionCount` of
-/// `known` (every tag in use, most used first) that contain it, ignoring case, and are not
-/// `attached` to the image yet. Those that start with it come first
+/// spec/SPEC.md, Tags
 func suggest(_ known: [String], attached: [String], text: String) -> [String] {
     let text = text.trimmed.lowercased()
     guard !text.isEmpty else { return [] }
@@ -213,9 +200,7 @@ func suggest(_ known: [String], attached: [String], text: String) -> [String] {
     return Array((starts + rest).prefix(suggestionCount))
 }
 
-/// An image's tags with `old` renamed to `new`, trimmed; a tag it then has twice is kept where it
-/// came first. nil if that changes nothing: the image does not have `old`, or `new` is blank or
-/// `old`
+/// nil if that changes nothing
 func renamed(_ tags: [String], _ old: String, _ new: String) -> [String]? {
     let new = new.trimmed
     guard !new.isEmpty, new != old, tags.contains(old) else { return nil }
@@ -226,7 +211,6 @@ func renamed(_ tags: [String], _ old: String, _ new: String) -> [String]? {
     return out
 }
 
-/// Adds `value`, trimmed, to an image's tags or URLs. false if it is empty or already there
 @discardableResult
 func pushUnique(_ list: inout [String], _ value: String) -> Bool {
     let value = value.trimmed
@@ -238,15 +222,14 @@ func pushUnique(_ list: inout [String], _ value: String) -> Bool {
 // MARK: - Library
 
 struct Library {
-    /// The folder, nil before one is loaded
+    /// nil before one is loaded
     private(set) var root: URL?
     private(set) var items: [Item] = []
     private var index: [String: Int] = [:]
 
     init() {}
 
-    /// Scans `folder` and reads the sidecars. Slow, so run it off the main thread. Thumbnails are
-    /// not made here: the app makes them as they come into view
+    /// Slow: run it off the main thread. Thumbnails are made as they come into view
     init(loading folder: URL) {
         root = folder
         var found = scan(folder)
@@ -260,12 +243,11 @@ struct Library {
         index = Dictionary(uniqueKeysWithValues: items.enumerated().map { ($1.id, $0) })
     }
 
-    /// The image's file
     func file(_ id: String) -> URL {
         (root ?? URL(fileURLWithPath: "/")).appendingPathComponent(id)
     }
 
-    /// The image's sidecar: `foo.png.json` for `foo.png`
+    /// `foo.png.json` for `foo.png`
     func sidecar(_ id: String) -> URL {
         sidecarURL(file(id))
     }
@@ -282,10 +264,7 @@ struct Library {
         return i
     }
 
-    /// A gallery: the items with `tag` (all if nil) whose title, note, or tags contain `query`,
-    /// ignoring case, as entries, one per tile, each the IDs of its images. Newest first, the
-    /// images of a set as one entry where the newest of them stands, in file name order. A `set:`
-    /// tag's gallery is instead one image per entry, in file name order
+    /// One entry per tile, each the IDs of its images: spec/SPEC.md, Galleries
     func entries(tag: String?, query: String) -> [[String]] {
         let query = query.trimmed.lowercased()
         var found = items.filter { $0.matches(tag: tag, query: query) }
@@ -310,15 +289,14 @@ struct Library {
         return entries.map { $0.sorted(by: byName).map(\.id) }
     }
 
-    /// A gallery's images, in order: its entries' images. The viewer pages through them
+    /// The viewer pages through these
     func paths(tag: String?, query: String) -> [String] {
         entries(tag: tag, query: query).flatMap { $0 }
     }
 
-    /// The tags in use, most used first, then by name
     func tags() -> [Tag] {
-        // The items are newest first, so a tag's first item is where its first entry stands. If
-        // that item is in a set, the cover is the set's first image by name that has the tag
+        // Items are newest first, so a tag's first item is where its first entry stands. In a set,
+        // the cover is the set's first image by name that has the tag
         var tags: [String: (count: Int, cover: Int)] = [:]
         for (i, item) in items.enumerated() {
             for name in Set(item.meta.tags) {
@@ -336,8 +314,7 @@ struct Library {
             .sorted { $0.count != $1.count ? $0.count > $1.count : bytesPrecede($0.name, $1.name) }
     }
 
-    /// Saves the item's sidecar as `meta`, normalized. Writes nothing if that changes nothing. A
-    /// new sidecar gets `added: now`
+    /// Writes nothing if normalizing leaves it as it was. A new sidecar gets `added: now`
     mutating func save(_ id: String, _ meta: Meta, now: String) throws {
         let i = try editableIndex(id)
         var meta = meta
@@ -351,19 +328,16 @@ struct Library {
         items[i].meta = meta
     }
 
-    /// Renames a tag in every image that has it (`renamed`). Returns the number of images changed,
-    /// and of those that could not be, such as read-only ones
+    /// Returns how many images changed, and how many could not
     mutating func renameTag(_ old: String, _ new: String, now: String) -> (changed: Int, failed: Int) {
         retag(old, now: now) { renamed($0, old, new) }
     }
 
-    /// Takes a tag off every image that has it. Returns as `renameTag`
     mutating func removeTag(_ tag: String, now: String) -> (changed: Int, failed: Int) {
         retag(tag, now: now) { $0.filter { $0 != tag } }
     }
 
-    /// Gives every image with `tag` the tags `change` makes of its own, each read again first.
-    /// `change` gives nil to leave an image as it is
+    /// Reads each sidecar again first. `change` gives nil to leave an image as it is
     private mutating func retag(_ tag: String, now: String, _ change: ([String]) -> [String]?) -> (changed: Int, failed: Int) {
         var result = (changed: 0, failed: 0)
         for id in items.filter({ $0.meta.tags.contains(tag) }).map(\.id) {
@@ -379,13 +353,12 @@ struct Library {
         return result
     }
 
-    /// Re-reads the item's sidecar
     mutating func refresh(_ id: String) {
         guard let i = index[id], let root else { return }
         items[i].reload(root: root)
     }
 
-    /// Deletes the image and its sidecar. iOS has no trash for the user's folders
+    /// Deletes: iOS has no trash for the user's folders
     mutating func remove(_ id: String) throws {
         guard let i = index[id] else { throw LibraryError.notFound }
         let fm = FileManager.default
@@ -398,14 +371,13 @@ struct Library {
     }
 }
 
-/// `.json` appended to the whole name: replacing the extension would give `foo.png` and `foo.jpg`
-/// the same sidecar
+/// Not replacing the extension: that would give `foo.png` and `foo.jpg` the same sidecar
 func sidecarURL(_ image: URL) -> URL {
     image.deletingLastPathComponent().appendingPathComponent(image.lastPathComponent + ".json")
 }
 
-/// The images under `folder`, as IDs, with their mtimes. Follows symlinks; a folder reached twice
-/// is walked once, which also ends loops, and a file reached twice counts once
+/// Follows symlinks; a folder reached twice is walked once, which ends loops, and a file
+/// reached twice counts once
 private func scan(_ folder: URL) -> [(id: String, mtime: Date)] {
     let fm = FileManager.default
     var found: [(id: String, mtime: Date)] = []
@@ -456,20 +428,17 @@ enum LibraryError: LocalizedError {
 
 // MARK: - Adding
 
-/// Copies an image into `folder` as `<UUIDv7>.<ext>`, so names sort by time added, with a sidecar
-/// that has only `added`. Returns the copy's ID
+/// As `<UUIDv7>.<ext>`, so names sort by time added, with a sidecar of only `added`
 func importImage(into folder: URL, from src: URL, now: String) throws -> String {
     guard isImage(src.lastPathComponent) else { throw LibraryError.notImage }
     return try add(into: folder, ext: src.pathExtension, now: now) { tmp in
         try? FileManager.default.removeItem(at: tmp)
         try FileManager.default.copyItem(at: src, to: tmp)
-        // A copy keeps the original's modification time, which would put an old image far down
-        // the galleries, not first as one just added
+        // A copy keeps the original's modification time, which would put it far down the galleries
         try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: tmp.path)
     }
 }
 
-/// Like `importImage`, for PNG data
 func importPNG(into folder: URL, _ png: Data, now: String) throws -> String {
     try add(into: folder, ext: "png", now: now) { try png.write(to: $0) }
 }
@@ -486,15 +455,14 @@ private func add(into folder: URL, ext: String, now: String, write: (URL) throws
     return name
 }
 
-/// The current local time in ISO 8601 with an offset, for `added`
+/// ISO 8601 with an offset, for `added`
 func timestamp() -> String {
     let formatter = ISO8601DateFormatter()
     formatter.timeZone = .current
     return formatter.string(from: Date())
 }
 
-/// A UUID version 7: 48 bits of Unix time in milliseconds, then random bits. Lower case, as names
-/// of added images
+/// 48 bits of Unix time in milliseconds, then random bits. Lower case, as names of added images
 func uuidV7(_ date: Date = Date()) -> String {
     let ms = UInt64(max(0, date.timeIntervalSince1970 * 1000))
     var b = (0..<16).map { _ in UInt8.random(in: 0...255) }
@@ -510,8 +478,7 @@ func uuidV7(_ date: Date = Date()) -> String {
 
 // MARK: - Writing
 
-/// Has `write` fill a hidden temporary file next to `url` (`.<name>.tmp`, which scans skip), then
-/// renames it into place
+/// Through a hidden `.<name>.tmp` beside `url`, which scans skip
 func writeAtomic(_ url: URL, _ write: (URL) throws -> Void) throws {
     let tmp = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).tmp")
     do {
@@ -523,16 +490,13 @@ func writeAtomic(_ url: URL, _ write: (URL) throws -> Void) throws {
     }
 }
 
-/// Indented JSON with a trailing newline
 func writeJSON(_ url: URL, _ value: JSON) throws {
     try writeAtomic(url) { try Data((value.pretty() + "\n").utf8).write(to: $0) }
 }
 
 // MARK: - JSON
 
-/// A JSON value. Numbers keep their text, so that `1` and `1.0` stay apart, and unknown keys are
-/// written back as they were read. Objects keep their order; duplicate keys are an error.
-/// JSONSerialization does neither, and behaves differently on Linux
+/// Numbers keep their text (`1` is not `1.0`), objects their order; duplicate keys are an error
 enum JSON: Equatable {
     case null
     case bool(Bool)
@@ -765,9 +729,8 @@ private struct JSONParser {
 
 // MARK: - Tests
 
-// Linux only: the app never builds this. Run with
+// Linux only. Runs spec/cases.json, or the file given:
 //   swiftc -parse-as-library ios/IllustShelfApp.swiftpm/Sources/Library.swift -o /tmp/illust-shelf-spec && /tmp/illust-shelf-spec
-// It runs spec/cases.json at the top of the repository, or the file whose path it is given
 #if os(Linux)
 @main
 enum Tests {
@@ -789,7 +752,7 @@ enum Tests {
         return url
     }
 
-    /// Image content does not matter: the library does not decode images
+    /// The library does not decode images
     static func png(_ url: URL) {
         try! FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try! Data("png".utf8).write(to: url)
@@ -815,7 +778,7 @@ enum Tests {
         exit(failures == 0 ? 0 : 1)
     }
 
-    /// The cases every Illust Shelf app shares, run as the spec says (SPEC.md, "Test cases")
+    /// spec/SPEC.md, "Test cases"
     static func specCases(_ cases: JSON) {
         let now = cases["now"]!.string!
 

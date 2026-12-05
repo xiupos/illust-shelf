@@ -4,23 +4,19 @@ import SwiftUI
 
 // MARK: - Gallery
 
-/// A grid of the images with `tag` (all if nil) that match `query`, under `header`: a tile for
-/// each image, or for the images of a set, which shows how many. A tile opens its cover, and the
-/// viewer pages through all the images, the pages of sets too. The list is made again only by a
-/// search, a reload, or another tag, so that editing an image does not reorder or refilter it
+/// A tile per image, or per set. The list is made again only by a search, a reload, or another
+/// tag, so that editing an image does not reorder or refilter it
 struct Gallery<Header: View>: View {
     let tag: String?
     let query: String
-    /// Whether to say so when nothing matches `query`
     var noResults = true
     @ViewBuilder var header: Header
 
     @Environment(Shelf.self) private var shelf
     @Environment(Router.self) private var router
     @AppStorage("tileSize") private var tileSize = TileSize.medium
-    /// Each the IDs of a tile's images; the first is its cover
+    /// The first of each is the tile's cover
     @State private var entries: [[String]] = []
-    /// The cover of the tile the user is asked about deleting
     @State private var deleting: String?
 
     var body: some View {
@@ -73,7 +69,7 @@ struct Gallery<Header: View>: View {
         }
     }
 
-    /// What a gallery lists. It lists again when this changes
+    /// It lists again when this changes
     private struct Listing: Equatable {
         let generation: Int
         let tag: String?
@@ -89,7 +85,6 @@ extension Gallery where Header == EmptyView {
 
 // MARK: - Library
 
-/// The Library tab: every image, newest first
 struct LibraryPage: View {
     @Environment(Shelf.self) private var shelf
 
@@ -121,8 +116,7 @@ struct LibraryPage: View {
 
 // MARK: - Search
 
-/// The Search tab. Before anything is typed, a shelf of tags for each namespace, to browse; then
-/// the tags and the images that match
+/// Before anything is typed, a shelf of tags per namespace; then the tags and images that match
 struct SearchPage: View {
     @Environment(Shelf.self) private var shelf
     @State private var query = ""
@@ -149,7 +143,7 @@ struct SearchPage: View {
         .textInputAutocapitalization(.never)
     }
 
-    /// The tags, by namespace. A section's heading opens all the tags of its namespace
+    /// A section's heading opens all the tags of its namespace
     private var shelves: some View {
         let shelves = sections(shelf.tags)
         return ScrollView {
@@ -182,13 +176,11 @@ struct SearchPage: View {
     }
 }
 
-/// A section's heading: the namespace with its first letter in upper case
 private func heading(_ namespace: String) -> String {
     namespace.isEmpty ? "Other Tags" : namespace.prefix(1).uppercased() + namespace.dropFirst()
 }
 
-/// All the tags of a namespace: what a search for `<namespace>:` finds. Those without a namespace
-/// for ""
+/// What a search for `<namespace>:` finds; "" for the tags without one
 struct NamespacePage: View {
     let namespace: String
     @Environment(Shelf.self) private var shelf
@@ -209,7 +201,6 @@ struct NamespacePage: View {
     }
 }
 
-/// A tag's gallery, with its own search
 struct TagPage: View {
     let tag: String
     @State private var query = ""
@@ -229,7 +220,7 @@ struct TagPage: View {
             }
     }
 
-    /// Goes to the tag's new name, or back if it was removed
+    /// Or back if it was removed
     private func follow(_ new: String?) {
         guard let i = router.path.lastIndex(of: .tag(tag)) else { return }
         if let new {
@@ -240,7 +231,6 @@ struct TagPage: View {
     }
 }
 
-/// What can be done to a tag, in its card's context menu and its page's menu
 struct TagActions: View {
     let tag: String
     @Environment(Shelf.self) private var shelf
@@ -251,7 +241,6 @@ struct TagActions: View {
     }
 }
 
-/// Tags side by side, to scroll through
 struct TagShelf: View {
     let tags: [Tag]
     var fullNames = false
@@ -271,10 +260,10 @@ struct TagShelf: View {
     }
 }
 
-/// A tag, as an album is shown in Photos: its cover, its name, and the number of its images
+/// As Photos shows an album
 struct TagCard: View {
     let tag: Tag
-    /// With the namespace, where tags of several are shown together
+    /// Where tags of several namespaces are shown together
     var fullName = false
 
     var body: some View {

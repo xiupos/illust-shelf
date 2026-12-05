@@ -1,5 +1,4 @@
-//! The tags: the top page's search, which shows them by namespace until something is typed, then
-//! the tags and the images that match; and all the tags of one namespace.
+//! The tags: the top page's search, and all the tags of one namespace
 
 use crate::gallery::{Gallery, GalleryMsg, GalleryOutput};
 use crate::library::{self, Tag};
@@ -15,7 +14,7 @@ use std::rc::Rc;
 
 type Grid = TypedGridView<Tile, gtk::NoSelection>;
 
-/// A tag's cover image under a dark gradient, with its name and count
+/// The cover under a dark gradient, with the name and count
 struct Tile {
     name: String,
     /// Without the namespace, where a heading names it
@@ -25,7 +24,6 @@ struct Tile {
 }
 
 struct TileWidgets {
-    /// The tag shown, for the menu
     name: Rc<RefCell<String>>,
     picture: gtk::Picture,
     label: gtk::Label,
@@ -93,15 +91,12 @@ impl RelmGridItem for Tile {
 
 // MARK: - Search
 
-/// The top page's search. Until something is typed, the tags by namespace, to browse; then the
-/// tags and the images that match
+/// Until something is typed, the tags by namespace; then the tags and images that match
 pub struct Search {
     lib: Lib,
     tags: Vec<Tag>,
     query: String,
-    /// The tags of each namespace
     sections: Vec<(String, Vec<Tag>)>,
-    /// The tags that match the search
     found: Vec<Tag>,
     gallery: Controller<Gallery>,
 }
@@ -110,35 +105,28 @@ pub struct SearchWidgets {
     /// "tags", "none" when there are no tags, or "results"
     stack: gtk::Stack,
     sections: gtk::Box,
-    /// A row of tiles per section
     rows: Vec<Grid>,
-    /// The tags that match, in a row above the images
     found: Grid,
     found_row: gtk::ScrolledWindow,
 }
 
 #[derive(Debug)]
 pub enum SearchMsg {
-    /// Reads the tags again
     Refresh,
     Search(String),
-    /// Leaves out images that are gone
     Removed(Vec<PathBuf>),
-    /// A tile of a section, or of the tags found
+    /// `None` is the tags found
     Activated(Option<usize>, u32),
 }
 
 #[derive(Debug)]
 pub enum SearchOutput {
-    /// Opens the tag's gallery
     ShowTag(String),
-    /// Opens all the tags of the namespace
     ShowNamespace(String),
     Gallery(GalleryOutput),
 }
 
-/// Tag tiles in one scrolling row. `section` is its position among the sections, or `None` for
-/// the tags found
+/// One scrolling row. `section` is `None` for the tags found
 fn shelf(section: Option<usize>, sender: &ComponentSender<Search>) -> (Grid, gtk::ScrolledWindow) {
     let grid = Grid::new();
     grid.view.set_single_click_activate(true);
@@ -163,7 +151,7 @@ fn no_tags() -> adw::StatusPage {
         .build()
 }
 
-/// A section's heading: the namespace with its first letter in upper case, "Creator" for `creator`
+/// "Creator" for `creator`
 pub fn heading(space: &str) -> String {
     let mut chars = space.chars();
     match chars.next() {
@@ -172,7 +160,7 @@ pub fn heading(space: &str) -> String {
     }
 }
 
-/// A namespace ("" for the tags without one): a heading that opens all its tags, and its row
+/// "" for the tags without one
 fn section(space: &str, row: &gtk::ScrolledWindow, sender: &ComponentSender<Search>) -> gtk::Box {
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     content.append(&gtk::Label::builder().label(heading(space)).css_classes(["title-4"]).build());
@@ -273,7 +261,6 @@ impl Component for Search {
 }
 
 impl Search {
-    /// Shows the tags that match the search, and the page for it
     fn show_found(&mut self, w: &mut SearchWidgets) {
         self.found = library::search_tags(&self.tags, &self.query);
         w.found.clear();
@@ -290,8 +277,6 @@ impl Search {
 
 // MARK: - Namespace
 
-/// All the tags of a namespace ("" for those without one), in a grid: what a section's heading
-/// opens
 pub struct Namespace {
     lib: Lib,
     namespace: String,
@@ -299,7 +284,6 @@ pub struct Namespace {
 }
 
 pub struct NamespaceWidgets {
-    /// The grid, or "No Tags"
     stack: gtk::Stack,
     grid: Grid,
 }
@@ -307,7 +291,6 @@ pub struct NamespaceWidgets {
 #[derive(Debug)]
 pub enum NamespaceMsg {
     Show(String),
-    /// Reads the tags again
     Refresh,
     Activated(u32),
 }
@@ -315,7 +298,6 @@ pub enum NamespaceMsg {
 impl Component for Namespace {
     type Init = Lib;
     type Input = NamespaceMsg;
-    /// Opens the tag's gallery
     type Output = String;
     type CommandOutput = ();
     type Root = gtk::Stack;
@@ -358,7 +340,7 @@ impl Component for Namespace {
 }
 
 impl Namespace {
-    /// The namespace's tags as the search's section has them
+    /// As the search's section has them
     fn refresh(&mut self, w: &mut NamespaceWidgets) {
         let sections = library::sections(&self.lib.borrow().tags());
         let section = sections.into_iter().find(|(space, _)| *space == self.namespace);

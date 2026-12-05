@@ -1,4 +1,4 @@
-//! Widgets and helpers shared by the components.
+//! Helpers shared by the components
 
 use crate::library::Library;
 use adw::prelude::*;
@@ -8,20 +8,18 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-/// Shared by the components. The app replaces its content on reload
+/// The app replaces its content on reload
 pub type Lib = Rc<RefCell<Library>>;
 
-/// The local time in ISO 8601 with an offset, for `added`
+/// ISO 8601 with an offset, for `added`
 pub fn now() -> String {
     glib::DateTime::now_local().and_then(|d| d.format("%FT%T%:z")).map(|s| s.to_string()).unwrap_or_default()
 }
 
-/// The last part of a path, to show; "" if there is none
 pub fn file_name(path: &Path) -> String {
     path.file_name().unwrap_or_default().to_string_lossy().into_owned()
 }
 
-/// A decoded image, to show
 pub fn texture(image: image::RgbaImage) -> gdk::MemoryTexture {
     let (width, height) = (image.width() as i32, image.height() as i32);
     let bytes = glib::Bytes::from_owned(image.into_raw());
@@ -30,7 +28,7 @@ pub fn texture(image: image::RgbaImage) -> gdk::MemoryTexture {
 
 // MARK: - Actions
 
-/// Calls `f` on a key press that no focused widget used
+/// Only if no focused widget used the key
 pub fn shortcut(widget: &impl IsA<gtk::Widget>, trigger: &str, f: impl Fn() -> glib::Propagation + 'static) {
     let action = gtk::CallbackAction::new(move |_, _| f());
     let controller = gtk::ShortcutController::new();
@@ -38,7 +36,6 @@ pub fn shortcut(widget: &impl IsA<gtk::Widget>, trigger: &str, f: impl Fn() -> g
     widget.add_controller(controller);
 }
 
-/// Adds an action without a parameter to a window or a group
 pub fn action(map: &impl IsA<gio::ActionMap>, name: &str, f: impl Fn() + 'static) -> gio::SimpleAction {
     let action = gio::SimpleAction::new(name, None);
     action.connect_activate(move |_, _| f());
@@ -46,7 +43,6 @@ pub fn action(map: &impl IsA<gio::ActionMap>, name: &str, f: impl Fn() + 'static
     action
 }
 
-/// Opens a menu made by `model` on a right click or a long press, where it was
 pub fn context_menu(widget: &impl IsA<gtk::Widget>, model: impl Fn() -> gio::Menu + 'static) {
     let model = Rc::new(model);
     let popup = move |widget: &gtk::Widget, x: f64, y: f64| {
@@ -71,7 +67,6 @@ pub fn context_menu(widget: &impl IsA<gtk::Widget>, model: impl Fn() -> gio::Men
     widget.add_controller(press);
 }
 
-/// A menu of items (labels and actions) whose actions all get `target`
 pub fn menu_of(items: &[(&str, &str)], target: &glib::Variant) -> gio::Menu {
     let menu = gio::Menu::new();
     for (label, action) in items {
@@ -82,7 +77,6 @@ pub fn menu_of(items: &[(&str, &str)], target: &glib::Variant) -> gio::Menu {
     menu
 }
 
-/// Adds an action whose parameter is a `T`, such as the item a menu was opened on
 pub fn action_with<T: glib::variant::FromVariant + glib::variant::StaticVariantType>(
     map: &impl IsA<gio::ActionMap>,
     name: &str,
@@ -97,7 +91,6 @@ pub fn action_with<T: glib::variant::FromVariant + glib::variant::StaticVariantT
     map.add_action(&action);
 }
 
-/// A tag's menu: renaming and removing it, which the window does
 pub fn tag_menu(tag: &str) -> gio::Menu {
     menu_of(&[("Rename Tag…", "win.rename-tag"), ("Remove Tag…", "win.remove-tag")], &tag.to_variant())
 }
@@ -113,8 +106,7 @@ pub fn menu_button(menu: &gio::Menu) -> gtk::MenuButton {
 
 // MARK: - Layout
 
-/// A page's content, which may shrink to the window's minimum size, and holds the page's
-/// breakpoints
+/// May shrink to the window's minimum size, and holds the page's breakpoints
 pub fn bin(content: &impl IsA<gtk::Widget>) -> adw::BreakpointBin {
     adw::BreakpointBin::builder().width_request(360).height_request(300).child(content).build()
 }
@@ -129,14 +121,12 @@ pub fn scrolled(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
 
 // MARK: - Search
 
-/// A search entry in a search bar under the header, above the content. The bar opens from a
-/// header button, Ctrl+F, or typing
+/// The bar opens from a header button, Ctrl+F, or typing
 pub struct SearchView {
     pub view: adw::ToolbarView,
     pub bar: gtk::SearchBar,
 }
 
-/// `search` gets the text as it changes
 pub fn search_view(
     header: &adw::HeaderBar,
     content: &impl IsA<gtk::Widget>,
@@ -166,7 +156,6 @@ pub fn search_view(
     SearchView { view, bar }
 }
 
-/// Fills `stack` with `content` and a "No Results" page; `show_results` picks one
 pub fn add_results(stack: &gtk::Stack, content: &impl IsA<gtk::Widget>) {
     stack.add_named(content, Some("content"));
     let status = adw::StatusPage::builder().icon_name("edit-find-symbolic").title("No Results").build();
@@ -179,8 +168,7 @@ pub fn show_results(stack: &gtk::Stack, any: bool) {
 
 // MARK: - Trash
 
-/// Asks whether to move the images and their sidecars to the trash: one image, or a set's. Then
-/// does, and calls `done` with the images and the result, which is the first error, if any
+/// `done` gets the images and the first error, if any
 pub fn ask_trash(
     parent: &impl IsA<gtk::Widget>,
     lib: &Lib,
@@ -206,8 +194,7 @@ pub fn ask_trash(
     dialog.present(Some(parent));
 }
 
-/// Moves the image and its sidecar to the trash, not deleting them, so that it can be undone in
-/// Files, and leaves the image out of the library. Returns what to tell the user
+/// To the trash, not deleted, so that it can be undone in Files
 fn trash(lib: &mut Library, path: &Path) -> Result<(), String> {
     // Not the folder itself, which is the file of the empty ID
     if lib.get(path).is_none() {
@@ -227,8 +214,7 @@ fn trash(lib: &mut Library, path: &Path) -> Result<(), String> {
 
 // MARK: - Tags
 
-/// Asks for a new name for the tag, then calls `done` with it. The name can be chosen only when
-/// it is new
+/// The name can be chosen only when it is new
 pub fn ask_rename(parent: &impl IsA<gtk::Widget>, tag: &str, done: impl Fn(String) + 'static) {
     let field = gtk::Entry::builder().text(tag).activates_default(true).build();
     // Focused when shown: opened from a menu, which gives the focus back as it closes
@@ -256,7 +242,6 @@ pub fn ask_rename(parent: &impl IsA<gtk::Widget>, tag: &str, done: impl Fn(Strin
     dialog.present(Some(parent));
 }
 
-/// Asks whether to take the tag off the `count` images that have it, then calls `done`
 pub fn ask_remove(parent: &impl IsA<gtk::Widget>, tag: &str, count: usize, done: impl Fn() + 'static) {
     let dialog = adw::AlertDialog::new(
         Some(&format!("Remove “{tag}”?")),
@@ -270,19 +255,16 @@ pub fn ask_remove(parent: &impl IsA<gtk::Widget>, tag: &str, count: usize, done:
     dialog.present(Some(parent));
 }
 
-/// "1 image", "2 images"
 pub fn images(n: usize) -> String {
     format!("{n} image{}", if n == 1 { "" } else { "s" })
 }
 
 // MARK: - Thumbnails
 
-/// The textures of the thumbnails decoded last. Scrolling binds an item to a tile again and again
-/// as GTK reuses tiles; each would decode the file anew otherwise
+/// GTK rebinds tiles as it reuses them while scrolling; each would decode the file anew otherwise
 #[derive(Default)]
 struct Textures {
     textures: HashMap<PathBuf, (gdk::Texture, u64)>,
-    /// Counts the uses, to tell the textures used last
     clock: u64,
 }
 
@@ -290,10 +272,9 @@ thread_local! {
     static TEXTURES: RefCell<Textures> = RefCell::default();
 }
 
-/// How many textures are kept. The galleries' tiles hold about 500 of them anyway
+/// The galleries' tiles hold about 500 of them anyway
 const TEXTURES_KEPT: usize = 600;
 
-/// Shows the thumbnail in `picture`
 pub fn show_thumb(picture: &gtk::Picture, thumb: &Path) {
     picture.set_paintable(thumb_texture(thumb).as_ref());
 }
@@ -306,7 +287,6 @@ fn thumb_texture(thumb: &Path) -> Option<gdk::Texture> {
             return Some(texture.clone());
         }
         let texture = gdk::Texture::from_filename(thumb).ok()?;
-        // The half used longest ago goes
         if t.textures.len() >= TEXTURES_KEPT {
             let mut used: Vec<u64> = t.textures.values().map(|(_, used)| *used).collect();
             used.sort_unstable();
@@ -318,12 +298,11 @@ fn thumb_texture(thumb: &Path) -> Option<gdk::Texture> {
     })
 }
 
-/// Drops the textures kept, after a load that may have remade the thumbnails
+/// After a load that may have remade the thumbnails
 pub fn forget_textures() {
     TEXTURES.with_borrow_mut(|t| t.textures.clear());
 }
 
-/// A square thumbnail that fills its tile
 pub fn thumbnail() -> gtk::Picture {
     gtk::Picture::builder()
         .content_fit(gtk::ContentFit::Cover)
@@ -332,8 +311,6 @@ pub fn thumbnail() -> gtk::Picture {
         .build()
 }
 
-/// Makes `grid` a gallery of square tiles: at least as wide as the zoom (in CSS), stretched to
-/// fill the row
 pub fn tile_grid(grid: &gtk::GridView) {
     grid.set_single_click_activate(true);
     // GTK keeps about 30 rows of this many tiles, each with its thumbnail, whatever is shown
