@@ -22,9 +22,9 @@ gtk-install prefix="~/.local":
 ios-test:
     swiftc -parse-as-library ios/IllustShelfApp.swiftpm/Sources/Library.swift -o /tmp/illust-shelf-spec && /tmp/illust-shelf-spec
 
-# Build the iOS app with xtool, into ios/xtool/
-ios-build:
-    cd ios && xtool dev build
+# Build the iOS app with xtool, into ios-xtool/xtool/
+ios-xtool:
+    cd ios-xtool && xtool dev build
 
 # Build the Playgrounds project with Xcode, as the iPad does (macOS only)
 ios-xcode:

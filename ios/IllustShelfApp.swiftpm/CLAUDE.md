@@ -5,14 +5,14 @@ SwiftUI, Swift Playgrounds on an iPad; no Mac, no Xcode. Shared behaviour: `../.
 - Five files in `Sources/`, no subfolders. A new feature goes into the file of its kind. `Library.swift` has the shared behaviour and its tests, Foundation only.
 - Test on Linux (runs `../../spec/cases.json`; another path as an argument runs other cases):
   `swiftc -parse-as-library Sources/Library.swift -o /tmp/illust-shelf-spec && /tmp/illust-shelf-spec`
-- Build: `just ios-build` with xtool on Linux, `just ios-xcode` with Xcode on macOS (and CI). Running the app needs the iPad: say what has not been checked there.
+- Build: `just ios-xtool` with xtool on Linux, `just ios-xcode` with Xcode on macOS (and CI). Running the app needs the iPad: say what has not been checked there.
 - iOS 26, Swift 5 mode, English UI.
 
 ## Environment
 
 - Syncthing shares `ios/` with the iPad; `../.stignore` keeps Playgrounds' build files there. Nothing in the app may need a file outside this folder.
 - `Package.swift` is Playgrounds': change it only as its settings would, except `additionalInfoPlistContentFilePath: "Info.plist"`. One target, `path: "."`. No packages, no extensions.
-- `../Package.swift` and `../xtool.yml` are xtool's, kept off the iPad by `../.stignore`. Keep their platform, language mode, features, and bundle ID in step with Playgrounds'.
+- `../../ios-xtool/` is xtool's project. Keep its platform, language mode, features, and bundle ID in step with Playgrounds'.
 - `Info.plist` sets only `ITSAppUsesNonExemptEncryption` = `false`. Playgrounds may drop the line that merges it: nothing may depend on it.
 - `*.sync-conflict-*` files in `Sources/` cause "invalid redeclaration": delete them.
 
