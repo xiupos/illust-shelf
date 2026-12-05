@@ -1,0 +1,32 @@
+name: Test
+
+on: [push, pull_request]
+
+jobs:
+  gtk:
+    runs-on: ubuntu-latest
+    # Ubuntu's libadwaita is older than the app needs
+    container: archlinux:latest
+    steps:
+      - run: pacman -Syu --noconfirm --needed base-devel gtk4 libadwaita rust just
+      - uses: actions/checkout@v7
+      - run: just gtk-test
+
+  ios:
+    runs-on: ubuntu-latest
+    container: swift:latest
+    steps:
+      - run: apt-get update && apt-get install -y just
+      - uses: actions/checkout@v7
+      - run: just ios-test
+
+  # What the iPad builds: Xcode reads Playgrounds' manifest, which xtool cannot
+  playgrounds:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: ios/IllustShelfApp.swiftpm
+    steps:
+      - uses: actions/checkout@v7
+      - run: xcodebuild -version && xcodebuild -list
+      - run: xcodebuild build -scheme "Illust Shelf" -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO
