@@ -34,6 +34,11 @@
     <control>touch</control>
   </supports>
   <releases>
+    <release version="0.2.0" date="2026-12-06">
+      <description>
+        <p>Named Illust Shelf. The Search tab shows the tags by namespace, and a tag is renamed or removed from its menu. The images of a set are one tile.</p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-11-12"/>
   </releases>
 </component>
