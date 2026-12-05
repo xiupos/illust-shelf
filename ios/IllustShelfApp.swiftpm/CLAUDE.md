@@ -5,7 +5,7 @@ SwiftUI, Swift Playgrounds on an iPad; no Mac, no Xcode. Shared behaviour: `../.
 - Five files in `Sources/`, no subfolders. A new feature goes into the file of its kind. `Library.swift` has the shared behaviour and its tests, Foundation only.
 - Test on Linux (runs `../../spec/cases.json`; another path as an argument runs other cases):
   `swiftc -parse-as-library Sources/Library.swift -o /tmp/illust-shelf-spec && /tmp/illust-shelf-spec`
-- `xtool dev build` in `..` builds the whole app on Linux. It needs xtool's iOS SDK (`xtool sdk install`). `just ios-xcode` builds this project as Playgrounds does, on macOS and in CI. Running the app needs the iPad: say what has not been checked there.
+- Build: `just ios-build` with xtool on Linux, `just ios-xcode` with Xcode on macOS (and CI). Running the app needs the iPad: say what has not been checked there.
 - iOS 26, Swift 5 mode, English UI.
 
 ## Environment
