@@ -2,7 +2,11 @@
 
 The GNOME app of [Illust Shelf](..).
 
-Choose a folder; images under it are shown, and edits save at once. Tags with a namespace (`creator:Name`) are grouped in the Search tab. Images with a `set:` tag are one tile. Right-click a tag or an image for more.
+- Choose a folder to see the images under it
+- Edits save at once
+- Search groups tags by namespace (`creator:Name`)
+- Images with a `set:` tag are one tile
+- Right-click a tag or an image for more
 
 | Key | Action |
 |---|---|
@@ -16,7 +20,10 @@ Choose a folder; images under it are shown, and edits save at once. Tags with a 
 | `F9` | Details pane |
 | `F11` | Fullscreen |
 
-Settings: `~/.config/net.xiupos.IllustShelf.Gtk/`. Thumbnails: `~/.cache/net.xiupos.IllustShelf.Gtk/` (safe to delete).
+| Folder | |
+|---|---|
+| `~/.config/net.xiupos.IllustShelf.Gtk/` | Settings |
+| `~/.cache/net.xiupos.IllustShelf.Gtk/` | Thumbnails, safe to delete |
 
 ## Building
 

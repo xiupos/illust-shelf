@@ -1,12 +1,12 @@
 # Illust Shelf
 
-A file-based illustration library. Images stay in an ordinary folder; their titles, tags, URLs, and notes are in a JSON file beside each (`foo.png.json`), in the [illust-sidecar](https://github.com/xiupos/illust-sidecar) format. No database: any sync can carry the folder, and every app opens the same one.
+A file-based illustration library. It is a folder of images, each with its title, tags, URLs, and notes in a JSON file beside it (`foo.png.json`, [illust-sidecar](https://github.com/xiupos/illust-sidecar)). No database, so any sync can carry it.
 
-| Folder | |
+| | |
 |---|---|
-| [gtk](gtk) | For GNOME (Rust, GTK 4, libadwaita) |
-| [ios](ios/IllustShelfApp.swiftpm) | For iPhone and iPad (SwiftUI, Swift Playgrounds) |
-| [spec](spec) | The shared behaviour ([SPEC.md](spec/SPEC.md)) and its test cases |
+| [spec](spec/SPEC.md) | The shared behaviour |
+| [gtk](gtk) | The GNOME app (Rust, GTK 4, libadwaita) |
+| [ios](ios/IllustShelfApp.swiftpm) | The iPhone and iPad app (SwiftUI) |
 
 `just test` checks both apps against the spec.
 
